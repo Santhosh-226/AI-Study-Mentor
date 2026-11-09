@@ -1,0 +1,25 @@
+{
+  "projectId": "72308834",
+  "functions": {
+    "generate-quiz": {
+      "hasChanged": false,
+      "hash": "e496cffe5f444290e54f273552144a896d2d73c3f1129a3390738e462cd98e12"
+    },
+    "process-document": {
+      "hasChanged": false,
+      "hash": "6131a1a395c149ae17b6c230b6533460df1ecb27619ab0f2f878601b200e995c"
+    },
+    "quiz-session": {
+      "hasChanged": false,
+      "hash": "3e68ce9c4f3cc1e88bf6441ee61d73e813e6d73d672aaa787aefe07e6be17970"
+    },
+    "study-assistant": {
+      "hasChanged": false,
+      "hash": "b73d09384f42c5d831e43b780a2be7a091edaa1e25c3f4ddc81177a6b5b563cb"
+    },
+    "study-planner": {
+      "hasChanged": false,
+      "hash": "0a9a8a69ee0a50da645225e06b6ce1581bb3a1b3b97347f3592f36e8167704ce"
+    }
+  }
+}
