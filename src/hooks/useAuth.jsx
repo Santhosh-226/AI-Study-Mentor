@@ -26,6 +26,19 @@ export function AuthProvider({ children }) {
       return;
     }
     setProfile(data);
+
+    // Sync DB theme preference to localStorage so it persists across devices/browsers.
+    // Only apply if the stored value is a known valid theme.
+    if (data?.theme_preference === 'light' || data?.theme_preference === 'dark') {
+      try {
+        localStorage.setItem('asm-theme', data.theme_preference);
+        const root = document.documentElement;
+        if (data.theme_preference === 'dark') root.classList.add('dark');
+        else root.classList.remove('dark');
+      } catch {
+        // localStorage unavailable — ignore
+      }
+    }
   }, []);
 
   // Restore session on mount
