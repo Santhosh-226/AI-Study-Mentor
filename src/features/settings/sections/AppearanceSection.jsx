@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Palette, Moon, Sun, Monitor, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -44,6 +44,16 @@ export default function AppearanceSection() {
   const [selected, setSelected] = useState(resolveUiSelection);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // Bug 2 fix: sync selected card when profile finishes loading from DB.
+  // useState initialises before auth restore completes, so profile is null
+  // on first render and resolveUiSelection() returns 'system' as a fallback.
+  // This effect corrects the selection once the real preference arrives.
+  useEffect(() => {
+    const pref = profile?.theme_preference;
+    if (pref === 'light' || pref === 'dark') setSelected(pref);
+    else setSelected('system');
+  }, [profile?.theme_preference]);
 
   const handleSelect = async (value) => {
     if (value === selected) return;
@@ -168,3 +178,4 @@ export default function AppearanceSection() {
     </section>
   );
 }
+

@@ -27,14 +27,16 @@ export function AuthProvider({ children }) {
     }
     setProfile(data);
 
-    // Sync DB theme preference to localStorage so it persists across devices/browsers.
+    // Sync DB theme preference to localStorage and notify useTheme via a
+    // custom event so its React state stays in sync without direct DOM writes.
     // Only apply if the stored value is a known valid theme.
     if (data?.theme_preference === 'light' || data?.theme_preference === 'dark') {
       try {
         localStorage.setItem('asm-theme', data.theme_preference);
-        const root = document.documentElement;
-        if (data.theme_preference === 'dark') root.classList.add('dark');
-        else root.classList.remove('dark');
+        // Dispatch a same-tab custom event so useTheme can update its state.
+        window.dispatchEvent(
+          new CustomEvent('asm-theme-change', { detail: data.theme_preference })
+        );
       } catch {
         // localStorage unavailable — ignore
       }
@@ -63,10 +65,13 @@ export function AuthProvider({ children }) {
 
     // Subscribe to auth state changes — keep callback synchronous, do async work in IIFE
     const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      // Bug 7 fix: guard against state updates after component unmount.
+      if (!mounted) return;
       setSession(newSession);
       setUser(newSession?.user ?? null);
       if (newSession?.user) {
         (async () => {
+          if (!mounted) return;
           await fetchProfile(newSession.user.id);
         })();
       } else {

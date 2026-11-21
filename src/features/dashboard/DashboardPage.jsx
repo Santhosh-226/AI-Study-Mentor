@@ -36,19 +36,25 @@ export default function DashboardPage() {
 
         let streak = 0;
         let checkDate = new Date();
+        // Bug 4 fix: use a boolean flag for the one-time grace step instead
+        // of `i--` which caused an infinite loop when activity was 2+ days old.
+        let graceTaken = false;
         for (let i = 0; i < activityDates.length; i++) {
           const checkStr = checkDate.toISOString().slice(0, 10);
           if (activityDates[i] === checkStr) {
             streak++;
             checkDate.setDate(checkDate.getDate() - 1);
-          } else if (activityDates[i] !== checkStr) {
-            // Allow today to be empty (streak continues from yesterday)
-            if (i === 0 && activityDates[0] !== todayStr) {
+            graceTaken = false; // reset grace for each matching day
+          } else {
+            // If today has no activity yet, allow one step back so a streak
+            // that ended yesterday is not broken prematurely.
+            if (!graceTaken && activityDates[0] !== todayStr) {
               checkDate.setDate(checkDate.getDate() - 1);
-              i--;
-              continue;
+              graceTaken = true;
+              i--; // retry this index against the new checkDate (yesterday)
+            } else {
+              break; // streak is broken
             }
-            break;
           }
         }
 

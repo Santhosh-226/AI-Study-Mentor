@@ -22,6 +22,20 @@ export function useTheme() {
     localStorage.setItem(STORAGE_KEY, theme);
   }, [theme]);
 
+  // Bug 3 fix: listen for the custom event dispatched by useAuth when the
+  // DB theme preference is synced on login. The native `storage` event only
+  // fires in *other* tabs; this custom event covers the same tab.
+  useEffect(() => {
+    const handler = (e) => {
+      const incoming = e.detail;
+      if (incoming === 'light' || incoming === 'dark') {
+        setThemeState(incoming);
+      }
+    };
+    window.addEventListener('asm-theme-change', handler);
+    return () => window.removeEventListener('asm-theme-change', handler);
+  }, []);
+
   const setTheme = useCallback((next) => {
     setThemeState(next);
   }, []);

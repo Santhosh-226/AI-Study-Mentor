@@ -1,4 +1,4 @@
-import { Settings } from 'lucide-react';
+import { Settings, AlertCircle } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/hooks/useAuth';
 import { SkeletonCard } from '@/components/ui/Skeleton';
@@ -23,6 +23,26 @@ export default function SettingsPage() {
         <div className="h-9 w-40 skeleton rounded-lg" />
         <SkeletonCard />
         <SkeletonCard />
+      </div>
+    );
+  }
+
+  // Bug 6 fix: profile failed to load (auth error or missing row) — show a
+  // non-crashing fallback instead of silently rendering empty inputs.
+  if (!loading && !profile) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <div className="card p-6 flex items-start gap-3">
+          <AlertCircle className="h-5 w-5 text-rose-500 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">
+              Could not load your profile
+            </p>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+              Refresh the page or sign out and back in to try again.
+            </p>
+          </div>
+        </div>
       </div>
     );
   }

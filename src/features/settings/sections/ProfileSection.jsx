@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { User, Mail, Save, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -14,9 +14,14 @@ export default function ProfileSection() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  // Keep local state in sync if profile loads after mount
-  // (profile is null during initial auth restore)
-  const displayedName = fullName;
+  // Bug 1 fix: sync local input when profile finishes loading from DB.
+  // useState initialises before auth restore completes, so profile is null
+  // on first render. This effect updates the input once profile arrives.
+  useEffect(() => {
+    if (profile?.full_name != null) {
+      setFullName(profile.full_name);
+    }
+  }, [profile?.full_name]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -82,7 +87,7 @@ export default function ProfileSection() {
           <input
             id="full-name"
             type="text"
-            value={displayedName}
+            value={fullName}
             onChange={(e) => {
               setFullName(e.target.value);
               if (error) setError('');
@@ -136,3 +141,4 @@ export default function ProfileSection() {
     </section>
   );
 }
+
