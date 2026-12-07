@@ -5,19 +5,19 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Deep navy base
+        // Deep navy base (slate-navy dark theme)
         navy: {
-          50: '#f0f4ff',
-          100: '#e0e9ff',
-          200: '#c7d6fe',
-          300: '#a5b4fc',
-          400: '#818cf8',
-          500: '#6366f1',
-          600: '#4f46e5',
-          700: '#4338ca',
-          800: '#3730a3',
-          900: '#312e81',
-          950: '#1e1b4b',
+          50: '#F8FAFC',
+          100: '#F1F5F9',
+          200: '#E2E8F0',
+          300: '#CBD5E1',
+          400: '#A8B4C7',
+          500: '#64748B',
+          600: '#475569',
+          700: '#334155',
+          800: '#26354B',
+          900: '#1E293B',
+          950: '#101827',
         },
         // Violet accents
         violet: {
@@ -47,8 +47,10 @@ export default {
           900: '#5b21b6',
         },
         accent: {
-          DEFAULT: '#8b5cf6',
-          foreground: '#ffffff',
+          DEFAULT: 'rgb(var(--accent-rgb) / <alpha-value>)',
+          hover: 'var(--accent-hover)',
+          active: 'var(--accent-active)',
+          foreground: 'var(--accent-foreground)',
         },
       },
       fontFamily: {
@@ -64,9 +66,9 @@ export default {
         '2xl': '1.5rem',
       },
       boxShadow: {
-        'glow': '0 0 24px rgba(139, 92, 246, 0.35)',
+        'glow': '0 0 24px rgb(var(--accent-rgb) / 0.35)',
         'card': '0 4px 24px -2px rgba(15, 23, 42, 0.08)',
-        'card-dark': '0 4px 24px -2px rgba(0, 0, 0, 0.4)',
+        'card-dark': '0 8px 24px -4px rgba(2, 6, 23, 0.55)',
       },
       animation: {
         'fade-in': 'fadeIn 0.4s ease-out',

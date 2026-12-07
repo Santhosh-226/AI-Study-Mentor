@@ -29,11 +29,9 @@ export function AuthProvider({ children }) {
 
     // Sync DB theme preference to localStorage and notify useTheme via a
     // custom event so its React state stays in sync without direct DOM writes.
-    // Only apply if the stored value is a known valid theme.
     if (data?.theme_preference === 'light' || data?.theme_preference === 'dark') {
       try {
         localStorage.setItem('asm-theme', data.theme_preference);
-        // Dispatch a same-tab custom event so useTheme can update its state.
         window.dispatchEvent(
           new CustomEvent('asm-theme-change', { detail: data.theme_preference })
         );
@@ -63,9 +61,8 @@ export function AuthProvider({ children }) {
       setLoading(false);
     })();
 
-    // Subscribe to auth state changes — keep callback synchronous, do async work in IIFE
+    // Subscribe to auth state changes
     const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      // Bug 7 fix: guard against state updates after component unmount.
       if (!mounted) return;
       setSession(newSession);
       setUser(newSession?.user ?? null);
@@ -110,16 +107,41 @@ export function AuthProvider({ children }) {
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
+    try {
+      localStorage.removeItem('asm-theme');
+      window.dispatchEvent(new CustomEvent('asm-theme-change', { detail: undefined }));
+    } catch {}
     setSession(null);
     setUser(null);
     setProfile(null);
   }, []);
 
+  /**
+   * Send a password-reset email. The link will redirect to /reset-password
+   * where the user can enter a new password via Supabase's PKCE flow.
+   */
   const resetPassword = useCallback(async (email) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/login`,
+      redirectTo: `${window.location.origin}/reset-password`,
     });
     if (error) throw error;
+  }, []);
+
+  /**
+   * Sign in with a third-party OAuth provider (e.g. 'google').
+   * Supabase will redirect to /auth/callback after authentication.
+   */
+  const signInWithOAuth = useCallback(async (provider) => {
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+    if (error) throw error;
+    if (data?.url) {
+      window.location.assign(data.url);
+    }
   }, []);
 
   const value = {
@@ -131,6 +153,7 @@ export function AuthProvider({ children }) {
     signUp,
     signOut,
     resetPassword,
+    signInWithOAuth,
     refreshProfile,
   };
 

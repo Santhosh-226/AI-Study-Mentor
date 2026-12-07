@@ -47,12 +47,36 @@ export async function saveQuiz({ title, subjectId, documentId, difficulty, gener
 }
 
 export async function fetchQuizzes() {
+  // Fetch quizzes with subject and their most recent completed attempt score
   const { data, error } = await supabase
     .from('quizzes')
     .select('*, subjects!quizzes_subject_id_fkey(name, color)')
     .order('created_at', { ascending: false });
   if (error) throw new Error(`Failed to load quizzes: ${error.message}`);
-  return data;
+
+  if (!data || data.length === 0) return [];
+
+  // Fetch the latest completed attempt per quiz for the current user
+  const quizIds = data.map((q) => q.id);
+  const { data: attempts } = await supabase
+    .from('quiz_attempts')
+    .select('quiz_id, score, completed_at')
+    .in('quiz_id', quizIds)
+    .eq('status', 'completed')
+    .order('completed_at', { ascending: false });
+
+  // Build a map of quiz_id → latest attempt
+  const latestByQuiz = {};
+  for (const attempt of attempts ?? []) {
+    if (!latestByQuiz[attempt.quiz_id]) {
+      latestByQuiz[attempt.quiz_id] = attempt;
+    }
+  }
+
+  return data.map((quiz) => ({
+    ...quiz,
+    latest_attempt: latestByQuiz[quiz.id] ?? null,
+  }));
 }
 
 export async function fetchQuizById(quizId) {

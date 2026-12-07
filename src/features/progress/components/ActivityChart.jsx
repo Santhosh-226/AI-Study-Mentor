@@ -65,7 +65,7 @@ export default function ActivityChart({ dailyActivity = [], timeRangeLabel = '' 
 
                   {/* Value on top of bar if active */}
                   {day.totalEvents > 0 && (
-                    <span className="mb-1 text-center text-[10px] font-semibold text-violet-600 dark:text-violet-400">
+                    <span className="mb-1 text-center text-[10px] font-semibold text-accent">
                       {day.totalEvents}
                     </span>
                   )}
@@ -74,7 +74,7 @@ export default function ActivityChart({ dailyActivity = [], timeRangeLabel = '' 
                   <div
                     className={`w-full rounded-t-md transition-all duration-300 ${
                       day.totalEvents > 0
-                        ? 'bg-gradient-to-t from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 dark:from-violet-500 dark:to-violet-400'
+                        ? 'bg-[var(--accent)] hover:bg-[var(--accent-hover)]'
                         : 'bg-slate-100 dark:bg-navy-800'
                     }`}
                     style={{ height: `${heightPercent}%` }}

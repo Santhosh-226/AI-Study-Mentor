@@ -1,10 +1,18 @@
 import { supabase } from '@/lib/supabase';
 import { invokeEdgeFunction } from '@/services/edgeFunctions';
+import { createNotification } from '@/services/notifications';
 
 const SESSION_FUNCTION = 'quiz-session';
 
-export function startQuizAttempt(quizId, mode) {
-  return invokeEdgeFunction(SESSION_FUNCTION, { action: 'start', quizId, mode });
+/**
+ * Start a new quiz attempt.
+ * @param {string} quizId
+ * @param {'practice'|'exam'} mode
+ * @param {boolean} forceNew - When true, any existing open attempt is completed
+ *   and a brand-new attempt is created (used by the Retake button).
+ */
+export function startQuizAttempt(quizId, mode, forceNew = false) {
+  return invokeEdgeFunction(SESSION_FUNCTION, { action: 'start', quizId, mode, forceNew });
 }
 
 export function loadQuizAttempt(attemptId) {
@@ -15,8 +23,21 @@ export function saveQuizAnswer({ attemptId, questionId, selectedIndex }) {
   return invokeEdgeFunction(SESSION_FUNCTION, { action: 'answer', attemptId, questionId, selectedIndex });
 }
 
-export function submitQuizAttempt(attemptId) {
-  return invokeEdgeFunction(SESSION_FUNCTION, { action: 'submit', attemptId });
+export async function submitQuizAttempt(attemptId) {
+  const res = await invokeEdgeFunction(SESSION_FUNCTION, { action: 'submit', attemptId });
+  if (res?.attempt) {
+    createNotification({
+      title: 'Quiz completed',
+      message: `You scored ${res.attempt.percentage ?? 0}% on "${res.attempt.quizTitle || 'Quiz'}".`,
+      type: 'quiz',
+      relatedRoute: `/app/practice/attempt/${attemptId}/results`,
+      dedupKey: `quiz_submitted:${attemptId}`,
+    }).catch(() => {});
+  }
+  try {
+    window.dispatchEvent(new CustomEvent('study-stats-updated'));
+  } catch {}
+  return res;
 }
 
 export function fetchQuizResults(attemptId) {

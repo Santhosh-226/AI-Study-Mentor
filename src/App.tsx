@@ -1,11 +1,14 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AuthProvider } from '@/hooks/useAuth';
+import { ExamProvider } from '@/context/ExamContext';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import LandingPage from '@/features/landing/LandingPage';
 import LoginPage from '@/features/auth/LoginPage';
 import SignupPage from '@/features/auth/SignupPage';
 import ForgotPasswordPage from '@/features/auth/ForgotPasswordPage';
+import ResetPasswordPage from '@/features/auth/ResetPasswordPage';
+import AuthCallbackPage from '@/features/auth/AuthCallbackPage';
 import AppLayout from '@/components/layout/AppLayout';
 import DashboardPage from '@/features/dashboard/DashboardPage';
 import TutorPage from '@/features/tutor/TutorPage';
@@ -24,12 +27,17 @@ function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <BrowserRouter>
+        <ExamProvider>
+          <BrowserRouter>
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            {/* Password reset — user arrives here from the email link */}
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            {/* OAuth callback — Supabase redirects here after Google sign-in */}
+            <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route element={<ProtectedRoute />}>
               <Route path="/app" element={<AppLayout />}>
                 <Route index element={<DashboardPage />} />
@@ -51,6 +59,7 @@ function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
+        </ExamProvider>
       </ToastProvider>
     </AuthProvider>
   );

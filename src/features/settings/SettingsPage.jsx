@@ -4,6 +4,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import ProfileSection from './sections/ProfileSection';
 import AppearanceSection from './sections/AppearanceSection';
+import PasswordSection from './sections/PasswordSection';
+import DangerZoneSection from './sections/DangerZoneSection';
 
 const SECTION_VARIANTS = {
   hidden: { opacity: 0, y: 12 },
@@ -27,8 +29,6 @@ export default function SettingsPage() {
     );
   }
 
-  // Bug 6 fix: profile failed to load (auth error or missing row) — show a
-  // non-crashing fallback instead of silently rendering empty inputs.
   if (!loading && !profile) {
     return (
       <div className="mx-auto max-w-2xl">
@@ -88,37 +88,30 @@ export default function SettingsPage() {
         <AppearanceSection />
       </motion.div>
 
-      {/* Placeholder for upcoming sections */}
+      <Divider />
+
+      {/* Password & Security */}
       <motion.div
         custom={2}
         initial="hidden"
         animate="visible"
         variants={SECTION_VARIANTS}
-        className="card p-6 opacity-50 cursor-not-allowed select-none"
-        aria-hidden="true"
+        className="card p-6"
       >
-        <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-          Password &amp; Security — coming in Phase 5B.3
-        </p>
-        <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-          Change your password with current-password verification.
-        </p>
+        <PasswordSection />
       </motion.div>
 
+      <Divider />
+
+      {/* Danger Zone */}
       <motion.div
         custom={3}
         initial="hidden"
         animate="visible"
         variants={SECTION_VARIANTS}
-        className="card p-6 opacity-50 cursor-not-allowed select-none"
-        aria-hidden="true"
+        className="card p-6 border border-rose-200 dark:border-rose-900/50"
       >
-        <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
-          Danger Zone — coming in Phase 5B.4
-        </p>
-        <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-          Permanently delete your account and all associated data.
-        </p>
+        <DangerZoneSection />
       </motion.div>
     </div>
   );

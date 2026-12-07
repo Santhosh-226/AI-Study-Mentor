@@ -1,87 +1,119 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { MessageSquare, FileText, CalendarDays, ClipboardList, ArrowRight, Clock, CheckCircle2, TrendingUp, Flame } from 'lucide-react';
+import { MessageSquare, FileText, CalendarDays, ClipboardList, ArrowRight, Clock, CheckCircle2, TrendingUp, Flame, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { MotionCard } from '@/components/ui/Card';
+import Button from '@/components/ui/Button';
+import ErrorBanner from '@/components/ui/ErrorBanner';
 import EmptyState from '@/components/shared/EmptyState';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabase';
+import { calculateStreak } from '@/features/progress/analyticsEngine';
 
 export default function DashboardPage() {
-  const { profile, user } = useAuth();
+  const { profile, user, loading: authLoading } = useAuth();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const displayName = profile?.full_name || user?.email?.split('@')[0] || 'Student';
 
-  useEffect(() => {
-    async function fetchStats() {
-      setLoading(true);
-      try {
-        const { data: activity, error } = await supabase
-          .from('study_activity')
-          .select('activity_type, created_at, metadata');
-
-        if (error) throw error;
-
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const todayStr = today.toISOString().slice(0, 10);
-
-        // Study streak: consecutive days with activity
-        const activityDates = [...new Set(
-          (activity ?? []).map((a) => a.created_at.slice(0, 10))
-        )].sort().reverse();
-
-        let streak = 0;
-        let checkDate = new Date();
-        // Bug 4 fix: use a boolean flag for the one-time grace step instead
-        // of `i--` which caused an infinite loop when activity was 2+ days old.
-        let graceTaken = false;
-        for (let i = 0; i < activityDates.length; i++) {
-          const checkStr = checkDate.toISOString().slice(0, 10);
-          if (activityDates[i] === checkStr) {
-            streak++;
-            checkDate.setDate(checkDate.getDate() - 1);
-            graceTaken = false; // reset grace for each matching day
-          } else {
-            // If today has no activity yet, allow one step back so a streak
-            // that ended yesterday is not broken prematurely.
-            if (!graceTaken && activityDates[0] !== todayStr) {
-              checkDate.setDate(checkDate.getDate() - 1);
-              graceTaken = true;
-              i--; // retry this index against the new checkDate (yesterday)
-            } else {
-              break; // streak is broken
-            }
-          }
-        }
-
-        const tasksCompleted = (activity ?? []).filter((a) => a.activity_type === 'task_completed').length;
-        const quizzesTaken = (activity ?? []).filter((a) => a.activity_type === 'quiz_attempt').length;
-
-        // Average quiz score from metadata
-        const quizActivities = (activity ?? []).filter((a) => a.activity_type === 'quiz_attempt' && a.metadata?.score != null);
-        const avgScore = quizActivities.length > 0
-          ? Math.round(quizActivities.reduce((sum, a) => sum + a.metadata.score, 0) / quizActivities.length)
-          : null;
-
-        setStats({
-          streak,
-          tasksCompleted,
-          quizzesTaken,
-          avgScore: avgScore != null ? `${avgScore}%` : null,
-        });
-      } catch {
-        setStats(null);
-      } finally {
-        setLoading(false);
-      }
+  const fetchStats = useCallback(async () => {
+    if (!user?.id) {
+      if (!authLoading) setLoading(false);
+      return;
     }
 
+    setLoading(true);
+    setError('');
+    try {
+      const [attemptsRes, tasksRes, flashcardsRes, activitiesRes] = await Promise.all([
+        supabase
+          .from('quiz_attempts')
+          .select('id, score, completed_at, created_at')
+          .eq('user_id', user.id)
+          .eq('status', 'completed'),
+        supabase
+          .from('study_tasks')
+          .select('id, is_completed, completed_at')
+          .eq('user_id', user.id)
+          .eq('is_completed', true),
+        supabase
+          .from('flashcards')
+          .select('id, last_reviewed_at')
+          .eq('user_id', user.id)
+          .not('last_reviewed_at', 'is', null),
+        supabase
+          .from('study_activity')
+          .select('id, created_at')
+          .eq('user_id', user.id),
+      ]);
+
+      if (attemptsRes.error) throw attemptsRes.error;
+      if (tasksRes.error) throw tasksRes.error;
+      if (flashcardsRes.error) throw flashcardsRes.error;
+      if (activitiesRes.error) throw activitiesRes.error;
+
+      const attempts = attemptsRes.data ?? [];
+      const tasks = tasksRes.data ?? [];
+      const flashcards = flashcardsRes.data ?? [];
+      const activities = activitiesRes.data ?? [];
+
+      const { currentStreak } = calculateStreak({
+        attempts,
+        tasks,
+        flashcards,
+        activities,
+      });
+
+      const tasksCompleted = tasks.length;
+      const quizzesTaken = attempts.length;
+
+      const validScores = attempts
+        .map((a) => (typeof a.score === 'number' ? a.score : Number(a.score)))
+        .filter((s) => Number.isFinite(s));
+
+      const avgScore = validScores.length > 0
+        ? Math.round(validScores.reduce((sum, s) => sum + s, 0) / validScores.length)
+        : null;
+
+      setStats({
+        streak: currentStreak,
+        tasksCompleted,
+        quizzesTaken,
+        avgScore: avgScore != null ? `${avgScore}%` : null,
+      });
+    } catch (err) {
+      setError(err?.message || 'Could not load your study statistics.');
+      setStats(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id, authLoading]);
+
+  useEffect(() => {
     fetchStats();
-  }, []);
+  }, [fetchStats]);
+
+  useEffect(() => {
+    const handleRefresh = () => {
+      fetchStats();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchStats();
+      }
+    };
+    window.addEventListener('study-stats-updated', handleRefresh);
+    window.addEventListener('focus', handleRefresh);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('study-stats-updated', handleRefresh);
+      window.removeEventListener('focus', handleRefresh);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [fetchStats]);
 
   const quickActions = [
     { icon: MessageSquare, label: 'AI Tutor', to: '/app/tutor', description: 'Ask questions about your documents' },
@@ -108,6 +140,16 @@ export default function DashboardPage() {
       </div>
 
       {/* Stats */}
+      {error && !loading && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex-1">
+            <ErrorBanner message={error} />
+          </div>
+          <Button variant="secondary" size="sm" onClick={fetchStats} className="shrink-0">
+            <RefreshCw className="h-4 w-4" /> Retry
+          </Button>
+        </div>
+      )}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {loading ? (
           <>
@@ -118,7 +160,12 @@ export default function DashboardPage() {
           </>
         ) : (
           <>
-            <StatCard icon={Flame} label="Study streak" value={stats?.streak != null ? `${stats.streak} days` : '—'} delay={0} />
+            <StatCard
+              icon={Flame}
+              label="Study streak"
+              value={stats?.streak != null ? `${stats.streak} ${stats.streak === 1 ? 'day' : 'days'}` : '—'}
+              delay={0}
+            />
             <StatCard icon={CheckCircle2} label="Tasks done" value={stats?.tasksCompleted ?? '—'} delay={0.05} />
             <StatCard icon={ClipboardList} label="Quizzes taken" value={stats?.quizzesTaken ?? '—'} delay={0.1} />
             <StatCard icon={TrendingUp} label="Avg score" value={stats?.avgScore ?? '—'} delay={0.15} />

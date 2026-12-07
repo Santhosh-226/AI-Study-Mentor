@@ -11,7 +11,7 @@ const tones = {
   success: { icon: CheckCircle2, className: 'text-emerald-500' },
   error: { icon: XCircle, className: 'text-rose-500' },
   warning: { icon: AlertCircle, className: 'text-amber-500' },
-  info: { icon: Info, className: 'text-violet-500' },
+  info: { icon: Info, className: 'text-accent' },
 };
 
 export function ToastProvider({ children }) {

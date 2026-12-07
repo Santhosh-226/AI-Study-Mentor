@@ -51,12 +51,12 @@ export default function QuizStartPage() {
     load();
   }, [load]);
 
-  const handleStart = async () => {
+  const handleStart = async (forceNew = false) => {
     if (starting) return;
     setStarting(true);
     setStartError('');
     try {
-      const { attemptId } = await startQuizAttempt(quizId, mode);
+      const { attemptId } = await startQuizAttempt(quizId, mode, forceNew);
       navigate(`/app/practice/attempt/${attemptId}`);
     } catch (err) {
       setStartError(err.message || 'Could not start the quiz. Please try again.');
@@ -94,6 +94,7 @@ export default function QuizStartPage() {
 
   const questionCount = quiz.question_count ?? 0;
   const examMinutes = Math.round((questionCount * EXAM_SECONDS_PER_QUESTION) / 60);
+  const hasAttempts = attempts.length > 0;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -108,6 +109,14 @@ export default function QuizStartPage() {
         </div>
         <h1 className="mt-3 text-2xl font-bold text-slate-900 dark:text-white">{quiz.title}</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{questionCount} questions</p>
+
+        {hasAttempts && (
+          <div className="mt-3 inline-flex items-center gap-2 rounded-xl bg-violet-50 dark:bg-violet-900/20 px-3 py-2 text-sm text-violet-700 dark:text-violet-300">
+            <span>Best score: <strong>{Math.max(...attempts.map((a) => a.score ?? 0))}%</strong></span>
+            <span className="text-violet-400">·</span>
+            <span>{attempts.length} attempt{attempts.length !== 1 ? 's' : ''}</span>
+          </div>
+        )}
 
         <h2 className="mt-6 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Choose a mode</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -145,11 +154,24 @@ export default function QuizStartPage() {
 
         {startError && <div className="mt-4"><ErrorBanner message={startError} /></div>}
 
-        <div className="mt-6 flex justify-end">
-          <Button size="md" onClick={handleStart} disabled={starting || questionCount === 0}>
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+          {hasAttempts && (
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => handleStart(true)}
+              disabled={starting || questionCount === 0}
+              title="Start a fresh attempt with shuffled questions (previous attempts are preserved)"
+            >
+              {starting
+                ? <><Loader2 className="h-4 w-4 animate-spin" /> Starting...</>
+                : <><RefreshCw className="h-4 w-4" /> Retake (new attempt)</>}
+            </Button>
+          )}
+          <Button size="md" onClick={() => handleStart(false)} disabled={starting || questionCount === 0}>
             {starting
               ? <><Loader2 className="h-4 w-4 animate-spin" /> Starting...</>
-              : <><Play className="h-4 w-4" /> Start {mode === 'exam' ? 'Exam' : 'Practice'}</>}
+              : <><Play className="h-4 w-4" /> {hasAttempts ? 'Resume / Start' : `Start ${mode === 'exam' ? 'Exam' : 'Practice'}`}</>}
           </Button>
         </div>
       </div>

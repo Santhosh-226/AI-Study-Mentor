@@ -11,8 +11,8 @@ export default function SegmentedControl({ options, value, onChange, className =
             aria-pressed={active}
             className={`flex-1 rounded-xl px-3 py-2 text-sm font-medium transition-all ${
               active
-                ? 'bg-violet-600 text-white shadow-sm shadow-violet-600/20'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 dark:bg-navy-800 dark:text-slate-300 dark:border-navy-700 dark:hover:bg-navy-700'
+                ? 'bg-[var(--accent)] text-[var(--accent-foreground)] shadow-sm shadow-accent/25 hover:bg-[var(--accent-hover)]'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 dark:bg-[#172338] dark:text-[#A8B4C7] dark:border-[#334155] dark:hover:bg-[#26354B] dark:hover:text-[#F8FAFC]'
             }`}
           >
             {opt.label}

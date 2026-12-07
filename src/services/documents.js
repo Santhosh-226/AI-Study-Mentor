@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { createNotification } from '@/services/notifications';
 import * as pdfjsLib from 'pdfjs-dist/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url';
 
@@ -78,8 +79,22 @@ export async function processDocument(docId, pages, numPages) {
     const message = typeof error === 'object' && error.context
       ? await error.context.text().then((t) => { try { return JSON.parse(t).error || t; } catch { return t; } }).catch(() => 'Document processing failed.')
       : error.message || 'Document processing failed.';
+    createNotification({
+      title: 'Document processing failed',
+      message: message.slice(0, 140),
+      type: 'document',
+      relatedRoute: '/app/library',
+      dedupKey: `doc_failed:${docId}`,
+    }).catch(() => {});
     throw new Error(message);
   }
+  createNotification({
+    title: 'Document ready',
+    message: 'Your PDF has been processed and is ready for AI tutoring and quizzes.',
+    type: 'document',
+    relatedRoute: '/app/library',
+    dedupKey: `doc_ready:${docId}`,
+  }).catch(() => {});
   return data;
 }
 

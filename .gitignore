@@ -21,3 +21,9 @@ dist-ssr
 *.sln
 *.sw?
 .env
+# Environment files and secrets
+.env*
+!.env.example
+
+# Supabase generated files
+supabase/.temp/

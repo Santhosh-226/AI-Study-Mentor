@@ -95,7 +95,7 @@ export default function ProfileSection() {
             maxLength={100}
             autoComplete="name"
             placeholder="Your full name"
-            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 dark:border-navy-700 dark:bg-navy-800 dark:text-white dark:placeholder-slate-500 dark:focus:border-violet-500"
+            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 dark:border-[#334155] dark:bg-[#172338] dark:text-[#F8FAFC] dark:placeholder-[#A8B4C7]/60 dark:focus:border-[#5365E8] dark:focus:ring-[#5365E8]/25"
             disabled={saving}
           />
         </div>

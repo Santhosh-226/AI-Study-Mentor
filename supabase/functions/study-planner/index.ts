@@ -1,23 +1,20 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
-};
+import { getCorsHeaders, jsonResponse, readJsonBody } from "../_shared/security.ts";
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_MODEL = "openai/gpt-oss-20b";
+const MAX_BODY_BYTES = 32_768;
 const MAX_SUBJECTS = 10;
+const MAX_SUBJECT_NAME_LENGTH = 100;
 const MAX_HOURS_PER_DAY = 16;
 const MAX_TOPICS_LENGTH = 2000;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-function jsonResponse(body, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+function isValidCalendarDate(dateStr: string): boolean {
+  if (!DATE_PATTERN.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
 async function callGroq(messages, { jsonMode = false, maxTokens = 2048 } = {}) {
@@ -75,7 +72,8 @@ async function callGroq(messages, { jsonMode = false, maxTokens = 2048 } = {}) {
 function fallbackSchedule(subjects, hoursPerDay, examDate, topics) {
   const today = new Date();
   const exam = examDate ? new Date(examDate) : new Date(today.getTime() + 14 * 86400000);
-  const daysUntilExam = Math.max(1, Math.ceil((exam - today) / 86400000));
+  const daysUntilExam = Math.max(1, Math.ceil((exam.getTime() - today.getTime()) / 86400000));
+  const planDays = Math.min(daysUntilExam, 14);
   const tasks = [];
 
   const subjectList = subjects.length > 0 ? subjects : [{ name: "General Study", color: "violet" }];
@@ -83,27 +81,21 @@ function fallbackSchedule(subjects, hoursPerDay, examDate, topics) {
     ? topics.split(/[,\n]/).map((t) => t.trim()).filter(Boolean)
     : [];
 
-  let dayOffset = 0;
-  let topicIdx = 0;
-  const totalHours = hoursPerDay * Math.min(daysUntilExam, 14);
-  const hoursPerSubject = Math.max(1, Math.floor(totalHours / subjectList.length));
+  const durationMinutes = Math.min(Math.max(Math.round(hoursPerDay * 60 * 0.6), 30), 120);
+  const totalTasks = Math.min(Math.max(planDays, subjectList.length), 14);
 
-  for (const subj of subjectList) {
-    const sessionsNeeded = Math.ceil(hoursPerSubject / 1.5);
-    for (let s = 0; s < sessionsNeeded; s++) {
-      if (dayOffset >= daysUntilExam) break;
-      const date = new Date(today.getTime() + dayOffset * 86400000);
-      const topic = topicList[topicIdx % Math.max(topicList.length, 1)] || "Review and practice";
-      topicIdx++;
-      tasks.push({
-        title: `${subj.name}: ${topic}`,
-        description: `Study session for ${subj.name} covering ${topic}.`,
-        scheduled_date: date.toISOString().slice(0, 10),
-        duration_minutes: Math.round(hoursPerDay * 60 * 0.6),
-        subject_name: subj.name,
-      });
-      dayOffset = (dayOffset + 1) % Math.min(daysUntilExam, 14);
-    }
+  for (let i = 0; i < totalTasks; i++) {
+    const subj = subjectList[i % subjectList.length];
+    const dayOffset = i % planDays;
+    const date = new Date(today.getTime() + dayOffset * 86400000);
+    const topic = topicList[i % Math.max(topicList.length, 1)] || "Review and practice";
+    tasks.push({
+      title: `${subj.name}: ${topic}`,
+      description: `Study session for ${subj.name} covering ${topic}.`,
+      scheduled_date: date.toISOString().slice(0, 10),
+      duration_minutes: durationMinutes,
+      subject_name: subj.name,
+    });
   }
 
   return {
@@ -115,51 +107,74 @@ function fallbackSchedule(subjects, hoursPerDay, examDate, topics) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { status: 200, headers: corsHeaders });
+    return new Response(null, { status: 200, headers: getCorsHeaders(req) });
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ error: "Method not allowed." }, 405);
+    return jsonResponse(req, { error: "Method not allowed." }, 405);
   }
 
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader?.startsWith("Bearer ")) {
-      return jsonResponse({ error: "Unauthorized." }, 401);
+      return jsonResponse(req, { error: "Unauthorized." }, 401);
+    }
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!supabaseUrl || !supabaseAnonKey) {
+      console.error("[study-planner] Missing Supabase environment variables.");
+      return jsonResponse(req, { error: "Service configuration error." }, 500);
     }
 
     const supabase = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+      supabaseUrl,
+      supabaseAnonKey,
       { global: { headers: { Authorization: authHeader } } }
     );
 
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) {
-      return jsonResponse({ error: "Unauthorized." }, 401);
+      return jsonResponse(req, { error: "Unauthorized." }, 401);
     }
 
-    const body = await req.json();
-    const { subjects, hoursPerDay, examDate, difficulty, topics } = body;
+    const parsed = await readJsonBody(req, MAX_BODY_BYTES);
+    if (!parsed.ok) {
+      return jsonResponse(req, { error: parsed.error }, parsed.status);
+    }
+    const { subjects, hoursPerDay, examDate, difficulty, topics } = parsed.data;
 
     // Validation
     if (!Array.isArray(subjects) || subjects.length === 0) {
-      return jsonResponse({ error: "At least one subject is required." }, 400);
+      return jsonResponse(req, { error: "At least one subject is required." }, 400);
     }
     if (subjects.length > MAX_SUBJECTS) {
-      return jsonResponse({ error: `Maximum ${MAX_SUBJECTS} subjects allowed.` }, 400);
+      return jsonResponse(req, { error: `Maximum ${MAX_SUBJECTS} subjects allowed.` }, 400);
     }
-    if (!hoursPerDay || hoursPerDay < 1 || hoursPerDay > MAX_HOURS_PER_DAY) {
-      return jsonResponse({ error: "Hours per day must be between 1 and 16." }, 400);
-    }
-    if (topics && typeof topics === "string" && topics.length > MAX_TOPICS_LENGTH) {
-      return jsonResponse({ error: "Topics description is too long." }, 400);
+    const subjectInfo = [];
+    for (const s of subjects) {
+      const rawName = typeof s === "string" ? s : (s && typeof s === "object" ? (s as Record<string, unknown>).name : "");
+      if (typeof rawName !== "string" || !rawName.trim() || rawName.trim().length > MAX_SUBJECT_NAME_LENGTH) {
+        return jsonResponse(req, { error: "Each subject must have a valid name." }, 400);
+      }
+      const rawColor = s && typeof s === "object" && typeof (s as Record<string, unknown>).color === "string"
+        ? String((s as Record<string, unknown>).color)
+        : "violet";
+      subjectInfo.push({ name: rawName.trim(), color: rawColor });
     }
 
-    const subjectInfo = subjects.map((s) => ({
-      name: typeof s === "string" ? s : s.name,
-      color: typeof s === "object" ? s.color : "violet",
-    }));
+    const numericHours = Number(hoursPerDay);
+    if (!Number.isFinite(numericHours) || numericHours < 1 || numericHours > MAX_HOURS_PER_DAY) {
+      return jsonResponse(req, { error: "Hours per day must be between 1 and 16." }, 400);
+    }
+    if (examDate !== undefined && examDate !== null && examDate !== "") {
+      if (typeof examDate !== "string" || !isValidCalendarDate(examDate)) {
+        return jsonResponse(req, { error: "Invalid exam date." }, 400);
+      }
+    }
+    if (topics !== undefined && topics !== null && (typeof topics !== "string" || topics.length > MAX_TOPICS_LENGTH)) {
+      return jsonResponse(req, { error: "Topics description is too long." }, 400);
+    }
 
     const today = new Date();
     const exam = examDate ? new Date(examDate) : null;
@@ -211,13 +226,36 @@ Generate between 5 and 20 tasks. Do not schedule more than ${hoursPerDay} hours 
         throw new Error("Invalid AI response format.");
       }
 
+      const todayStr = today.toISOString().slice(0, 10);
+      const maxPlanDateStr = new Date(today.getTime() + Math.min(daysUntilExam, 14) * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const allowedSubjectMap = new Map(subjectInfo.map((s) => [s.name.toLowerCase(), s.name]));
+
       result.tasks = result.tasks
-        .filter((t) => t && typeof t.title === "string" && t.title.trim() && DATE_PATTERN.test(t.scheduled_date ?? ""))
-        .map((t) => ({
-          ...t,
-          title: t.title.trim().slice(0, 200),
-          duration_minutes: Math.min(Math.max(t.duration_minutes || 60, 15), 240),
-        }));
+        .filter((t) =>
+          t &&
+          typeof t.title === "string" &&
+          t.title.trim() &&
+          typeof t.scheduled_date === "string" &&
+          isValidCalendarDate(t.scheduled_date) &&
+          t.scheduled_date >= todayStr &&
+          t.scheduled_date <= maxPlanDateStr
+        )
+        .map((t) => {
+          const rawDuration = Number(t.duration_minutes);
+          const validDuration = Number.isFinite(rawDuration) && rawDuration > 0
+            ? Math.min(Math.max(Math.round(rawDuration), 15), 240)
+            : 60;
+          const rawSubj = typeof t.subject_name === "string" ? t.subject_name.trim().toLowerCase() : "";
+          const matchedSubject = allowedSubjectMap.get(rawSubj) ?? subjectInfo[0].name;
+          return {
+            ...t,
+            title: t.title.trim().slice(0, 200),
+            duration_minutes: validDuration,
+            subject_name: matchedSubject,
+          };
+        });
       if (result.tasks.length === 0) {
         throw new Error("AI response contained no valid tasks.");
       }
@@ -256,7 +294,7 @@ Generate between 5 and 20 tasks. Do not schedule more than ${hoursPerDay} hours 
       result = fallbackSchedule(subjectInfo, hoursPerDay, examDate, topics);
     }
 
-    return jsonResponse({
+    return jsonResponse(req, {
       success: true,
       plan_title: result.plan_title || "AI Study Plan",
       tasks: result.tasks,
@@ -264,7 +302,7 @@ Generate between 5 and 20 tasks. Do not schedule more than ${hoursPerDay} hours 
       fallback: result.fallback,
     });
   } catch (error) {
-    console.error("[study-planner] Error:", error.message);
-    return jsonResponse({ error: error.message || "Schedule generation failed." }, 500);
+    console.error("[study-planner] Error:", error?.message ?? error);
+    return jsonResponse(req, { error: "Schedule generation failed. Please try again." }, 500);
   }
 });

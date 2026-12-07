@@ -138,6 +138,10 @@ export function calculateStreak(raw) {
       if (d) dateSet.add(d);
     }
   }
+  for (const act of raw.activities || []) {
+    const d = toLocalDateKey(act.created_at);
+    if (d) dateSet.add(d);
+  }
 
   const sortedDates = [...dateSet].sort().reverse();
   if (sortedDates.length === 0) {

@@ -1,13 +1,11 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
-};
+import { getCorsHeaders, jsonResponse, readJsonBody } from "../_shared/security.ts";
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_MODEL = "openai/gpt-oss-20b";
+const MAX_BODY_BYTES = 32_768;
+const MAX_AI_OUTPUT_CHARS = 131_072;
+const MAX_CHUNKS_LIMIT = 200;
 const QUESTION_COUNTS = [5, 10, 15, 20];
 const DIFFICULTIES = ["easy", "medium", "hard"];
 const KINDS = ["quiz", "flashcards"];
@@ -16,13 +14,6 @@ const MAX_DESCRIPTION_LENGTH = 500;
 const MAX_CONTEXT_CHARS = 12000;
 const MIN_DOCUMENT_CHARS = 300;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function jsonResponse(body, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
 
 async function callGroq(messages, { maxTokens = 8192 } = {}) {
   const apiKey = Deno.env.get("GROQ_API_KEY");
@@ -231,32 +222,43 @@ Respond only with JSON in this shape:
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { status: 200, headers: corsHeaders });
+    return new Response(null, { status: 200, headers: getCorsHeaders(req) });
   }
   if (req.method !== "POST") {
-    return jsonResponse({ error: "Method not allowed." }, 405);
+    return jsonResponse(req, { error: "Method not allowed." }, 405);
   }
 
   try {
     const authHeader = req.headers.get("Authorization");
-    if (!authHeader) {
-      return jsonResponse({ error: "Unauthorized." }, 401);
+    if (!authHeader?.startsWith("Bearer ")) {
+      return jsonResponse(req, { error: "Unauthorized." }, 401);
+    }
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!supabaseUrl || !supabaseAnonKey) {
+      console.error("[generate-quiz] Missing Supabase environment variables.");
+      return jsonResponse(req, { error: "Service configuration error." }, 500);
     }
 
     const supabase = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+      supabaseUrl,
+      supabaseAnonKey,
       { global: { headers: { Authorization: authHeader } } }
     );
 
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) {
-      return jsonResponse({ error: "Unauthorized." }, 401);
+      return jsonResponse(req, { error: "Unauthorized." }, 401);
     }
 
-    const input = parseInput(await req.json().catch(() => null));
+    const parsedBody = await readJsonBody(req, MAX_BODY_BYTES);
+    if (!parsedBody.ok) {
+      return jsonResponse(req, { error: parsedBody.error }, parsedBody.status);
+    }
+    const input = parseInput(parsedBody.data);
     if (input.error) {
-      return jsonResponse({ error: input.error }, 400);
+      return jsonResponse(req, { error: input.error }, 400);
     }
 
     let documentContext = "";
@@ -265,23 +267,23 @@ Deno.serve(async (req) => {
         .from("documents")
         .select("id, user_id, status")
         .eq("id", input.documentId)
+        .eq("user_id", userData.user.id)
         .maybeSingle();
 
       if (docError || !doc) {
-        return jsonResponse({ error: "Document not found." }, 404);
-      }
-      if (doc.user_id !== userData.user.id) {
-        return jsonResponse({ error: "Access denied." }, 403);
+        return jsonResponse(req, { error: "Document not found." }, 404);
       }
       if (doc.status !== "ready") {
-        return jsonResponse({ error: "This document is still being processed. Try again once it is ready." }, 400);
+        return jsonResponse(req, { error: "This document is still being processed. Try again once it is ready." }, 400);
       }
 
       const { data: chunks, error: chunksError } = await supabase
         .from("document_chunks")
         .select("content, page_number, chunk_index")
         .eq("document_id", input.documentId)
-        .order("chunk_index", { ascending: true });
+        .eq("user_id", userData.user.id)
+        .order("chunk_index", { ascending: true })
+        .limit(MAX_CHUNKS_LIMIT);
 
       if (chunksError) {
         throw new Error("Failed to retrieve document content.");
@@ -289,44 +291,48 @@ Deno.serve(async (req) => {
 
       documentContext = buildDocumentContext(chunks ?? []);
       if (documentContext.length < MIN_DOCUMENT_CHARS) {
-        return jsonResponse({
+        return jsonResponse(req, {
           error: "This document does not contain enough readable text to create a quiz. Try generating from a topic instead.",
         }, 422);
       }
     }
 
     const raw = await callGroq([{ role: "user", content: buildPrompt(input, documentContext) }]);
+    if (raw.length > MAX_AI_OUTPUT_CHARS) {
+      console.error("[generate-quiz] AI output exceeded size limit.");
+      return jsonResponse(req, { error: "The AI returned an oversized response. Please regenerate." }, 502);
+    }
 
     let parsed;
     try {
       parsed = JSON.parse(raw);
     } catch {
       console.error("[generate-quiz] AI returned non-JSON output.");
-      return jsonResponse({ error: "The AI returned an unreadable response. Please regenerate the quiz." }, 502);
+      return jsonResponse(req, { error: "The AI returned an unreadable response. Please regenerate the quiz." }, 502);
     }
 
     if (input.kind === "flashcards") {
       const cards = validateCards(parsed?.cards, input.questionCount);
       if (cards.length < input.questionCount) {
         console.error(`[generate-quiz] Only ${cards.length} of ${input.questionCount} flashcards passed validation.`);
-        return jsonResponse({
+        return jsonResponse(req, {
           error: `The AI produced only ${cards.length} valid flashcards out of ${input.questionCount}. Please regenerate.`,
         }, 502);
       }
-      return jsonResponse({ cards });
+      return jsonResponse(req, { cards });
     }
 
     const questions = validateQuestions(parsed?.questions, input.questionCount);
     if (questions.length < input.questionCount) {
       console.error(`[generate-quiz] Only ${questions.length} of ${input.questionCount} questions passed validation.`);
-      return jsonResponse({
+      return jsonResponse(req, {
         error: `The AI produced only ${questions.length} valid questions out of ${input.questionCount}. Please regenerate the quiz.`,
       }, 502);
     }
 
-    return jsonResponse({ questions });
+    return jsonResponse(req, { questions });
   } catch (err) {
-    console.error("[generate-quiz]", err.message);
-    return jsonResponse({ error: err.message || "Quiz generation failed. Please try again." }, 500);
+    console.error("[generate-quiz]", err?.message ?? err);
+    return jsonResponse(req, { error: "Quiz generation failed. Please try again." }, 500);
   }
 });

@@ -131,6 +131,9 @@ export async function updateTask(id, updates) {
     .select()
     .single();
   if (error) throw new Error(`Failed to update task: ${error.message}`);
+  try {
+    window.dispatchEvent(new CustomEvent('study-stats-updated'));
+  } catch {}
   return data;
 }
 

@@ -6,6 +6,7 @@ import ErrorBanner from '@/components/ui/ErrorBanner';
 import ModalShell from '@/components/ui/ModalShell';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
+import { useExam } from '@/context/ExamContext';
 import { loadQuizAttempt, saveQuizAnswer, submitQuizAttempt } from '@/services/quizSession';
 import QuizNavigator from '@/features/practice/quiz/QuizNavigator';
 import QuizQuestionCard from '@/features/practice/quiz/QuizQuestionCard';
@@ -24,6 +25,7 @@ export default function QuizSessionPage() {
   const { attemptId } = useParams();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { startExamLock, clearExamLock } = useExam();
 
   const [phase, setPhase] = useState('loading');
   const [loadError, setLoadError] = useState('');
@@ -42,8 +44,9 @@ export default function QuizSessionPage() {
   const submittingRef = useRef(false);
 
   const goToResults = useCallback(() => {
+    clearExamLock();
     navigate(`/app/practice/attempt/${attemptId}/results`, { replace: true });
-  }, [attemptId, navigate]);
+  }, [attemptId, navigate, clearExamLock]);
 
   const load = useCallback(async () => {
     setPhase('loading');
@@ -107,6 +110,32 @@ export default function QuizSessionPage() {
     toast({ title: 'Time is up', message: 'Your answers were submitted automatically.', tone: 'warning' });
     handleSubmit();
   }, [phase, remainingSeconds, handleSubmit, toast]);
+
+  // Lock navigation during active exam
+  useEffect(() => {
+    if (phase === 'ready' && attempt?.mode === 'exam' && !submitting) {
+      startExamLock({ attemptId, quizTitle: attempt.quizTitle });
+    }
+  }, [phase, attempt?.mode, attempt?.quizTitle, attemptId, submitting, startExamLock]);
+
+  // If loading the attempt fails with an error, release the lock
+  useEffect(() => {
+    if (phase === 'error') {
+      clearExamLock();
+    }
+  }, [phase, clearExamLock]);
+
+  // Browser beforeunload warning during active exam
+  useEffect(() => {
+    if (phase !== 'ready' || attempt?.mode !== 'exam' || submitting) return undefined;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [phase, attempt?.mode, submitting]);
 
   const currentQuestion = questions[currentIndex];
   const selectedFor = (question) => answers[question.id];
@@ -186,7 +215,7 @@ export default function QuizSessionPage() {
   if (phase === 'error') {
     return (
       <div className="mx-auto max-w-3xl space-y-4">
-        <button type="button" onClick={() => navigate('/app/practice')} className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
+        <button type="button" onClick={() => { clearExamLock(); navigate('/app/practice'); }} className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
           <ArrowLeft className="h-4 w-4" /> Back to Practice Center
         </button>
         <div className="card flex flex-col items-center gap-3 p-8 text-center">
@@ -240,7 +269,7 @@ export default function QuizSessionPage() {
           <span>{progressPercent}%</span>
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-navy-800" role="progressbar" aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full rounded-full bg-blue-600 transition-all duration-500" style={{ width: `${progressPercent}%` }} />
+          <div className="h-full rounded-full bg-[var(--accent)] transition-all duration-500" style={{ width: `${progressPercent}%` }} />
         </div>
       </div>
 

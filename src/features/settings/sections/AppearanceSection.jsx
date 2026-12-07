@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Palette, Moon, Sun, Monitor, Loader2 } from 'lucide-react';
+import { Palette, Moon, Sun, Monitor, Loader2, Check, RotateCcw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
-import { useTheme } from '@/hooks/useTheme';
+import { useTheme, ACCENT_PRESETS, DEFAULT_ACCENT_COLOR } from '@/hooks/useTheme';
 import { useToast } from '@/components/ui/Toast';
 import ErrorBanner from '@/components/ui/ErrorBanner';
 
@@ -29,7 +29,7 @@ const THEME_OPTIONS = [
 
 export default function AppearanceSection() {
   const { user, profile, refreshProfile } = useAuth();
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, accentColor, setAccentColor, resetAccentColor } = useTheme();
   const { toast } = useToast();
 
   // Resolve the effective DB theme.
@@ -87,6 +87,10 @@ export default function AppearanceSection() {
       if (updateError) throw updateError;
 
       await refreshProfile();
+      // Notify other components of the new theme preference
+      try {
+        window.dispatchEvent(new CustomEvent('asm-theme-change', { detail: dbValue }));
+      } catch {}
       toast({ title: 'Appearance saved', tone: 'success' });
     } catch (err) {
       setError(err?.message || 'Failed to save appearance preference.');
@@ -126,15 +130,15 @@ export default function AppearanceSection() {
               onClick={() => handleSelect(value)}
               className={`relative flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
                 active
-                  ? 'border-violet-500 bg-violet-50 dark:border-violet-500 dark:bg-violet-900/20'
-                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:hover:border-navy-600 dark:hover:bg-navy-700'
+                  ? 'border-accent bg-accent/10 dark:border-accent dark:bg-accent/15'
+                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-[#334155] dark:bg-[#172338] dark:hover:border-[#475569] dark:hover:bg-[#26354B]'
               }`}
             >
               <div
                 className={`flex h-9 w-9 items-center justify-center rounded-lg ${
                   active
-                    ? 'bg-violet-600 text-white'
-                    : 'bg-slate-100 text-slate-500 dark:bg-navy-700 dark:text-slate-400'
+                    ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                    : 'bg-slate-100 text-slate-500 dark:bg-[#26354B] dark:text-[#A8B4C7]'
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -143,16 +147,16 @@ export default function AppearanceSection() {
                 <p
                   className={`text-sm font-semibold ${
                     active
-                      ? 'text-violet-700 dark:text-violet-300'
-                      : 'text-slate-800 dark:text-slate-200'
+                      ? 'text-accent dark:text-[#F8FAFC]'
+                      : 'text-slate-800 dark:text-[#F8FAFC]'
                   }`}
                 >
                   {label}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{description}</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-[#A8B4C7]">{description}</p>
               </div>
               {active && (
-                <span className="absolute top-3 right-3 flex h-4 w-4 items-center justify-center rounded-full bg-violet-600">
+                <span className="absolute top-3 right-3 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent)]">
                   <svg className="h-2.5 w-2.5 text-white" viewBox="0 0 10 10" fill="currentColor">
                     <path d="M8.5 2.5L4 7 1.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
                   </svg>
@@ -175,6 +179,88 @@ export default function AppearanceSection() {
       <p className="mt-4 text-xs text-slate-400 dark:text-slate-500">
         Current applied theme: <span className="font-medium">{theme}</span>
       </p>
+
+      {/* Accent Colour */}
+      <div className="mt-6 border-t border-slate-200 pt-6 dark:border-[#334155]">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
+              Accent Colour
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-[#A8B4C7]">
+              Customize buttons, active navigation, links, and focus highlights across the app.
+            </p>
+          </div>
+          {accentColor.toUpperCase() !== DEFAULT_ACCENT_COLOR && (
+            <button
+              type="button"
+              onClick={resetAccentColor}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-[#334155] dark:bg-[#26354B] dark:text-[#A8B4C7] dark:hover:text-[#F8FAFC] transition-colors"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset to default
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5" role="radiogroup" aria-label="Accent colour presets">
+          {ACCENT_PRESETS.map((preset) => {
+            const isSelected = accentColor.toUpperCase() === preset.hex.toUpperCase();
+            return (
+              <button
+                key={preset.hex}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => setAccentColor(preset.hex)}
+                className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  isSelected
+                    ? 'border-accent bg-accent/10 text-slate-900 dark:text-[#F8FAFC]'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-[#334155] dark:bg-[#172338] dark:text-[#A8B4C7] dark:hover:bg-[#26354B] dark:hover:text-[#F8FAFC]'
+                }`}
+              >
+                <span
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-black/10 shadow-sm"
+                  style={{ backgroundColor: preset.hex }}
+                >
+                  {isSelected && <Check className="h-3 w-3 text-white" strokeWidth={3} />}
+                </span>
+                <span className="truncate">{preset.name}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Custom colour picker & current selection */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-[#334155] dark:bg-[#172338]">
+          <div className="flex items-center gap-3">
+            <label
+              htmlFor="custom-accent-picker"
+              className="text-xs font-medium text-slate-700 dark:text-[#CBD5E1] cursor-pointer"
+            >
+              Custom colour
+            </label>
+            <input
+              id="custom-accent-picker"
+              type="color"
+              value={accentColor}
+              onChange={(e) => setAccentColor(e.target.value)}
+              aria-label="Choose custom accent colour"
+              className="h-8 w-10 cursor-pointer rounded-lg border border-slate-300 bg-transparent p-0.5 dark:border-[#334155]"
+            />
+          </div>
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-[#A8B4C7]">
+            <span>Selected:</span>
+            <span
+              className="inline-block h-3.5 w-3.5 rounded-full border border-black/10"
+              style={{ backgroundColor: accentColor }}
+            />
+            <code className="font-mono font-semibold text-slate-800 dark:text-[#F8FAFC]">
+              {accentColor.toUpperCase()}
+            </code>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
