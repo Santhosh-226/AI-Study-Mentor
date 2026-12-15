@@ -1,3 +1,5 @@
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -203,11 +205,10 @@ export default function TutorPage() {
                 <div
                   key={session.id}
                   onClick={() => setActiveSession(session)}
-                  className={`group flex items-center gap-2 rounded-lg px-3 py-2.5 cursor-pointer transition-colors ${
-                    activeSession?.id === session.id
+                  className={`group flex items-center gap-2 rounded-lg px-3 py-2.5 cursor-pointer transition-colors ${activeSession?.id === session.id
                       ? 'bg-violet-100 dark:bg-violet-900/30'
                       : 'hover:bg-slate-100 dark:hover:bg-navy-800'
-                  }`}
+                    }`}
                 >
                   <MessageSquare className="h-4 w-4 shrink-0 text-slate-400" />
                   {editingTitle === session.id ? (
@@ -314,11 +315,10 @@ export default function TutorPage() {
                         <button
                           key={doc.id}
                           onClick={() => handleSelectDocument(doc.id)}
-                          className={`flex w-full items-center gap-2.5 px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-navy-800 transition-colors ${
-                            activeSession.document_id === doc.id
+                          className={`flex w-full items-center gap-2.5 px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-navy-800 transition-colors ${activeSession.document_id === doc.id
                               ? 'text-violet-600 dark:text-violet-400 font-medium'
                               : 'text-slate-600 dark:text-slate-300'
-                          }`}
+                            }`}
                         >
                           <FileText className="h-4 w-4 shrink-0" />
                           <span className="truncate">{doc.title}</span>
@@ -409,6 +409,7 @@ export default function TutorPage() {
   );
 }
 
+
 function MessageBubble({ message }) {
   const isUser = message.role === 'user';
   const citations = message.citations;
@@ -420,16 +421,111 @@ function MessageBubble({ message }) {
       transition={{ duration: 0.2 }}
       className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
     >
-      <div className={`max-w-[85%] ${isUser ? 'order-2' : ''}`}>
+      <div className={`max-w-[95%] min-w-0 ${isUser ? 'order-2' : ''}`}>
         <div
-          className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-            isUser
-              ? 'bg-violet-600 text-white'
+          className={`rounded-2xl px-4 py-3 text-sm leading-7 ${isUser
+              ? 'bg-violet-600 text-white whitespace-pre-wrap'
               : 'bg-slate-100 dark:bg-navy-800 text-slate-700 dark:text-slate-200'
-          }`}
+            }`}
         >
-          <p className="whitespace-pre-wrap">{message.content}</p>
+          {isUser ? (
+            message.content
+          ) : (
+            <div className="markdown-content min-w-0 break-words">
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  h1: ({ children }) => (
+                    <h1 className="text-xl font-bold mt-3 mb-2 text-slate-900 dark:text-white">
+                      {children}
+                    </h1>
+                  ),
+                  h2: ({ children }) => (
+                    <h2 className="text-lg font-bold mt-3 mb-2 text-slate-900 dark:text-white">
+                      {children}
+                    </h2>
+                  ),
+                  h3: ({ children }) => (
+                    <h3 className="text-base font-semibold mt-3 mb-1 text-slate-900 dark:text-white">
+                      {children}
+                    </h3>
+                  ),
+                  p: ({ children }) => (
+                    <p className="mb-3 last:mb-0">{children}</p>
+                  ),
+                  strong: ({ children }) => (
+                    <strong className="font-bold text-slate-900 dark:text-white">
+                      {children}
+                    </strong>
+                  ),
+                  ul: ({ children }) => (
+                    <ul className="list-disc pl-6 mb-3 space-y-1">
+                      {children}
+                    </ul>
+                  ),
+                  ol: ({ children }) => (
+                    <ol className="list-decimal pl-6 mb-3 space-y-1">
+                      {children}
+                    </ol>
+                  ),
+                  li: ({ children }) => (
+                    <li className="pl-1">{children}</li>
+                  ),
+                  blockquote: ({ children }) => (
+                    <blockquote className="border-l-4 border-violet-400 pl-4 my-3 text-slate-600 dark:text-slate-300">
+                      {children}
+                    </blockquote>
+                  ),
+                  table: ({ children }) => (
+                    <div className="overflow-x-auto my-4 rounded-lg border border-slate-200 dark:border-navy-700">
+                      <table className="w-full text-sm border-collapse">
+                        {children}
+                      </table>
+                    </div>
+                  ),
+                  thead: ({ children }) => (
+                    <thead className="bg-violet-100 dark:bg-violet-900/30">
+                      {children}
+                    </thead>
+                  ),
+                  th: ({ children }) => (
+                    <th className="px-3 py-2 text-left font-semibold border-b border-slate-200 dark:border-navy-700">
+                      {children}
+                    </th>
+                  ),
+                  td: ({ children }) => (
+                    <td className="px-3 py-2 border-b border-slate-200 dark:border-navy-700">
+                      {children}
+                    </td>
+                  ),
+                  code: ({ children, className }) => {
+                    const isBlock = Boolean(className);
+                    return isBlock ? (
+                      <code className="block font-mono text-xs leading-6 text-slate-100">
+                        {children}
+                      </code>
+                    ) : (
+                      <code className="rounded bg-violet-100 dark:bg-violet-900/40 px-1.5 py-0.5 text-violet-700 dark:text-violet-300 text-xs font-mono">
+                        {children}
+                      </code>
+                    );
+                  },
+                  pre: ({ children }) => (
+                    <pre className="overflow-x-auto rounded-lg bg-slate-900 p-4 my-3 text-slate-100">
+                      {children}
+                    </pre>
+                  ),
+                  hr: () => (
+                    <hr className="my-4 border-slate-300 dark:border-navy-600" />
+                  ),
+                }}
+              >
+                {message.content || ''}
+              </ReactMarkdown>
+            </div>
+          )}
         </div>
+
         {citations && Array.isArray(citations) && citations.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {citations.map((c, i) => (
@@ -447,3 +543,4 @@ function MessageBubble({ message }) {
     </motion.div>
   );
 }
+
