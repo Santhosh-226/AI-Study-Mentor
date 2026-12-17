@@ -323,7 +323,7 @@ export default function PlannerPage() {
             label="Today's Progress"
             value={`${completedToday}/${todayTasks.length}`}
             sub={todayTasks.length > 0 ? `${Math.round((completedToday / todayTasks.length) * 100)}% done` : 'No tasks today'}
-            color="violet"
+            color="accent"
           />
           <ProgressCard
             icon={CheckCircle2}
@@ -351,7 +351,7 @@ export default function PlannerPage() {
               onClick={() => setActivePlanId(plan.id)}
               className={`group inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-all ${
                 plan.id === activePlanId
-                  ? 'bg-violet-600 text-white shadow-md shadow-violet-600/20'
+                  ? 'bg-[var(--accent)] text-[var(--accent-foreground)] shadow-md'
                   : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 dark:bg-navy-800 dark:text-slate-200 dark:border-navy-700 dark:hover:bg-navy-700'
               }`}
             >
@@ -378,13 +378,13 @@ export default function PlannerPage() {
       <div className="card p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-            <Zap className="h-5 w-5 text-violet-500" />
+            <Zap className="h-5 w-5 text-[var(--accent)]" />
             Today's Tasks
           </h2>
           {activePlan && (
             <button
               onClick={() => { setEditingTask(null); setShowTaskModal(true); }}
-              className="text-sm font-medium text-violet-600 dark:text-violet-400 hover:underline"
+              className="text-sm font-medium text-[var(--accent)] hover:underline"
             >
               + Add task
             </button>
@@ -450,14 +450,14 @@ export default function PlannerPage() {
                   key={day}
                   className={`rounded-xl border p-3 min-h-[120px] transition-colors ${
                     isToday
-                      ? 'border-violet-400 bg-violet-50/50 dark:bg-violet-900/10'
+                      ? 'border-[var(--accent)] bg-[var(--accent-light)] dark:bg-[var(--accent-muted)]'
                       : 'border-slate-200 dark:border-navy-800'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-2">
                     <div>
                       <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{dayName}</p>
-                      <p className={`text-lg font-bold ${isToday ? 'text-violet-600 dark:text-violet-400' : 'text-slate-700 dark:text-slate-200'}`}>{dayNum}</p>
+                      <p className={`text-lg font-bold ${isToday ? 'text-[var(--accent)]' : 'text-slate-700 dark:text-slate-200'}`}>{dayNum}</p>
                     </div>
                     {hours > 0 && (
                       <span className="text-[10px] font-medium text-slate-400">{hours.toFixed(1)}h</span>
@@ -532,7 +532,7 @@ export default function PlannerPage() {
       {/* Subjects Section */}
       <div className="card p-6">
         <h2 className="font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-          <BookOpen className="h-5 w-5 text-violet-500" />
+          <BookOpen className="h-5 w-5 text-[var(--accent)]" />
           Subjects
         </h2>
         {subjects.length === 0 ? (
@@ -599,9 +599,9 @@ export default function PlannerPage() {
 
 function ProgressCard({ icon: Icon, label, value, sub, color }) {
   const colors = {
-    violet: 'bg-violet-100 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400',
-    emerald: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400',
-    blue: 'bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400',
+     accent: 'bg-[var(--accent-light)] dark:bg-[var(--accent-muted)] text-[var(--accent)]',
+     emerald: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400',
+     blue: 'bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400',
   };
   return (
     <div className="card p-5">
@@ -629,7 +629,7 @@ function TaskRow({ task, index, onToggle, onEdit, onDelete, subjects, compact })
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: -12 }}
       transition={{ duration: 0.2, delay: index * 0.02 }}
-      className="group flex items-center gap-3 rounded-xl border border-slate-200 dark:border-navy-800 p-3 hover:border-violet-300 dark:hover:border-violet-700 transition-colors"
+      className="group flex items-center gap-3 rounded-xl border border-slate-200 dark:border-navy-800 p-3 hover:border-[var(--accent)] transition-colors"
     >
       <button onClick={() => onToggle(task)} className="shrink-0 transition-transform hover:scale-110" aria-label="Toggle complete">
         {task.is_completed
@@ -653,7 +653,7 @@ function TaskRow({ task, index, onToggle, onEdit, onDelete, subjects, compact })
         </div>
       </div>
       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-        <button onClick={() => onEdit(task)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-violet-500 dark:hover:bg-navy-800" aria-label="Edit task">
+        <button onClick={() => onEdit(task)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[var(--accent)] dark:hover:bg-navy-800" aria-label="Edit task">
           <Edit3 className="h-4 w-4" />
         </button>
         <button onClick={() => onDelete(task.id)} className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-900/20" aria-label="Delete task">
@@ -892,7 +892,7 @@ function AIModal({ onClose, onGenerate, subjects }) {
           </p>
           <button
             onClick={handleRegenerate}
-            className="inline-flex items-center gap-1 text-sm text-violet-600 dark:text-violet-400 hover:underline"
+           className="inline-flex items-center gap-1 text-sm text-[var(--accent)] hover:underline"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Regenerate
           </button>
@@ -995,7 +995,7 @@ function AIModal({ onClose, onGenerate, subjects }) {
                   onClick={() => toggleSubject(s.id)}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium transition-all ${
                     selectedSubjectIds.includes(s.id)
-                      ? 'bg-violet-600 text-white'
+                      ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
                       : 'bg-white text-slate-600 border border-slate-200 dark:bg-navy-800 dark:text-slate-300 dark:border-navy-700'
                   }`}
                 >
@@ -1026,7 +1026,7 @@ function AIModal({ onClose, onGenerate, subjects }) {
                 onClick={() => setDifficulty(d)}
                 className={`flex-1 rounded-xl px-3 py-2 text-sm font-medium capitalize transition-all ${
                   difficulty === d
-                    ? 'bg-violet-600 text-white'
+                    ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
                     : 'bg-white text-slate-600 border border-slate-200 dark:bg-navy-800 dark:text-slate-300 dark:border-navy-700'
                 }`}
               >

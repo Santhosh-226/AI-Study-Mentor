@@ -79,7 +79,7 @@ export default function Topbar({ onMenuClick, title, isExamActive = false }) {
             className="flex items-center gap-2 rounded-xl pl-2 pr-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-navy-800 transition-colors"
             aria-label="User menu"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-navy-600 text-white text-sm font-semibold shrink-0">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--accent-foreground)] text-sm font-semibold shrink-0" style={{ backgroundColor: 'var(--accent)' }}>
               {initials}
             </div>
             <span className="hidden sm:block text-sm font-medium text-slate-700 dark:text-slate-200 max-w-[120px] truncate">

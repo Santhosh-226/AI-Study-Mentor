@@ -71,7 +71,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                     'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
                     collapsed && 'lg:justify-center',
                     isActive
-                      ? 'bg-accent/15 text-accent dark:bg-accent/20 dark:text-[#F8FAFC]'
+                      ? 'bg-[var(--accent-light)] text-[var(--accent)] dark:bg-[var(--accent-muted)] dark:text-[var(--accent)]'
                       : 'text-slate-600 hover:bg-slate-100 dark:text-[#A8B4C7] dark:hover:bg-[#26354B] dark:hover:text-[#F8FAFC]'
                   )
                 }

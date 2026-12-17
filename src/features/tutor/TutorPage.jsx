@@ -1,10 +1,11 @@
+
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   MessageSquare, Plus, Send, Loader2, Trash2, FileText,
-  AlertCircle, ChevronDown, BookOpen, Edit3, Check, X, ArrowRight,
+  AlertCircle, ChevronDown, BookOpen, Edit3, Check, X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import EmptyState from '@/components/shared/EmptyState';
@@ -48,7 +49,7 @@ export default function TutorPage() {
       const data = await fetchReadyDocuments();
       setDocuments(data);
     } catch {
-      // silent fail — documents are optional
+      // Documents are optional
     }
   }, []);
 
@@ -97,13 +98,16 @@ export default function TutorPage() {
 
   const handleDeleteSession = useCallback(async (sessionId) => {
     if (!confirm('Delete this conversation? All messages will be lost.')) return;
+
     try {
       await deleteSession(sessionId);
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+
       if (activeSession?.id === sessionId) {
         setActiveSession(null);
         setMessages([]);
       }
+
       toast({ title: 'Deleted', message: 'Conversation removed.', tone: 'success' });
     } catch (err) {
       toast({ title: 'Error', message: err.message, tone: 'error' });
@@ -115,27 +119,51 @@ export default function TutorPage() {
       setEditingTitle(null);
       return;
     }
+
     try {
       await renameSession(sessionId, titleValue.trim());
-      setSessions((prev) => prev.map((s) => s.id === sessionId ? { ...s, title: titleValue.trim() } : s));
+
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === sessionId ? { ...s, title: titleValue.trim() } : s
+        )
+      );
+
       if (activeSession?.id === sessionId) {
-        setActiveSession((prev) => ({ ...prev, title: titleValue.trim() }));
+        setActiveSession((prev) => ({
+          ...prev,
+          title: titleValue.trim(),
+        }));
       }
     } catch (err) {
       toast({ title: 'Error', message: err.message, tone: 'error' });
     }
+
     setEditingTitle(null);
-  }, [activeSession, toast]);
+  }, [activeSession, titleValue, toast]);
 
   const handleSelectDocument = useCallback(async (documentId) => {
     if (!activeSession) {
       await handleNewSession(documentId);
       return;
     }
+
     try {
       await updateSessionDocument(activeSession.id, documentId);
-      setActiveSession((prev) => ({ ...prev, document_id: documentId }));
-      setSessions((prev) => prev.map((s) => s.id === activeSession.id ? { ...s, document_id: documentId } : s));
+
+      setActiveSession((prev) => ({
+        ...prev,
+        document_id: documentId,
+      }));
+
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === activeSession.id
+            ? { ...s, document_id: documentId }
+            : s
+        )
+      );
+
       setShowDocSelect(false);
     } catch (err) {
       toast({ title: 'Error', message: err.message, tone: 'error' });
@@ -144,26 +172,32 @@ export default function TutorPage() {
 
   const handleSend = useCallback(async () => {
     const question = input.trim();
-    if (!question || sending) return;
-    if (!activeSession) return;
+
+    if (!question || sending || !activeSession) return;
 
     setInput('');
     setSending(true);
     setError('');
 
-    // Optimistic user message
     const tempId = `temp-${Date.now()}`;
-    setMessages((prev) => [...prev, { id: tempId, role: 'user', content: question, created_at: new Date().toISOString() }]);
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: tempId,
+        role: 'user',
+        content: question,
+        created_at: new Date().toISOString(),
+      },
+    ]);
 
     try {
-      const result = await askTutor(activeSession.id, activeSession.document_id, question);
-      // Reload messages from server to get the real persisted IDs
+      await askTutor(activeSession.id, activeSession.document_id, question);
       await loadMessages(activeSession.id);
     } catch (err) {
       setError(err.message || 'The tutor is unavailable. Please try again.');
-      // Remove the optimistic message on failure
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      setInput(question); // restore the input so the user can retry
+      setInput(question);
     } finally {
       setSending(false);
     }
@@ -176,68 +210,105 @@ export default function TutorPage() {
     }
   };
 
-  const activeDoc = documents.find((d) => d.id === activeSession?.document_id);
+  const activeDoc = documents.find(
+    (d) => d.id === activeSession?.document_id
+  );
 
   return (
     <div className="flex h-[calc(100vh-8rem)] gap-4">
+
       {/* Session list */}
       <div className="hidden md:flex flex-col w-72 shrink-0">
         <div className="card flex-1 flex flex-col overflow-hidden">
+
           <div className="flex items-center justify-between p-4 border-b border-slate-100 dark:border-navy-800">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Conversations</h2>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Conversations
+            </h2>
+
             <button
               onClick={() => handleNewSession()}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-100 text-violet-600 hover:bg-violet-200 dark:bg-violet-900/30 dark:text-violet-400 dark:hover:bg-violet-900/50 transition-colors"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-light)] text-[var(--accent)] hover:bg-[var(--accent-muted)] dark:bg-[var(--accent-muted)] transition-colors"
               aria-label="New conversation"
             >
               <Plus className="h-4 w-4" />
             </button>
           </div>
+
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
             {loadingSessions ? (
               <div className="flex justify-center py-8">
                 <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
               </div>
             ) : sessions.length === 0 ? (
-              <p className="px-3 py-6 text-center text-sm text-slate-400">No conversations yet</p>
+              <p className="px-3 py-6 text-center text-sm text-slate-400">
+                No conversations yet
+              </p>
             ) : (
               sessions.map((session) => (
                 <div
                   key={session.id}
                   onClick={() => setActiveSession(session)}
-                  className={`group flex items-center gap-2 rounded-lg px-3 py-2.5 cursor-pointer transition-colors ${activeSession?.id === session.id
-                      ? 'bg-violet-100 dark:bg-violet-900/30'
+                  className={`group flex items-center gap-2 rounded-lg px-3 py-2.5 cursor-pointer transition-colors ${
+                    activeSession?.id === session.id
+                      ? 'bg-[var(--accent-light)] dark:bg-[var(--accent-muted)]'
                       : 'hover:bg-slate-100 dark:hover:bg-navy-800'
-                    }`}
+                  }`}
                 >
-                  <MessageSquare className="h-4 w-4 shrink-0 text-slate-400" />
+                  <MessageSquare
+                    className={`h-4 w-4 shrink-0 ${
+                      activeSession?.id === session.id
+                        ? 'text-[var(--accent)]'
+                        : 'text-slate-400'
+                    }`}
+                  />
+
                   {editingTitle === session.id ? (
                     <input
                       autoFocus
                       value={titleValue}
                       onChange={(e) => setTitleValue(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && handleRename(session.id)}
+                      onKeyDown={(e) =>
+                        e.key === 'Enter' && handleRename(session.id)
+                      }
                       onBlur={() => handleRename(session.id)}
                       onClick={(e) => e.stopPropagation()}
-                      className="flex-1 bg-transparent text-sm outline-none border-b border-violet-400 text-slate-900 dark:text-white"
+                      className="flex-1 bg-transparent text-sm outline-none border-b border-[var(--accent)] text-slate-900 dark:text-white"
                     />
                   ) : (
                     <span
-                      className="flex-1 text-sm text-slate-700 dark:text-slate-200 truncate"
-                      onDoubleClick={(e) => { e.stopPropagation(); setEditingTitle(session.id); setTitleValue(session.title); }}
+                      className={`flex-1 text-sm truncate ${
+                        activeSession?.id === session.id
+                          ? 'text-[var(--accent)] font-medium'
+                          : 'text-slate-700 dark:text-slate-200'
+                      }`}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setEditingTitle(session.id);
+                        setTitleValue(session.title);
+                      }}
                     >
                       {session.title}
                     </span>
                   )}
+
                   <button
-                    onClick={(e) => { e.stopPropagation(); setEditingTitle(session.id); setTitleValue(session.title); }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingTitle(session.id);
+                      setTitleValue(session.title);
+                    }}
                     className="hidden group-hover:inline-flex h-6 w-6 items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                     aria-label="Rename"
                   >
                     <Edit3 className="h-3.5 w-3.5" />
                   </button>
+
                   <button
-                    onClick={(e) => { e.stopPropagation(); handleDeleteSession(session.id); }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteSession(session.id);
+                    }}
                     className="hidden group-hover:inline-flex h-6 w-6 items-center justify-center text-slate-400 hover:text-rose-500"
                     aria-label="Delete"
                   >
@@ -253,6 +324,7 @@ export default function TutorPage() {
       {/* Chat area */}
       <div className="flex-1 flex flex-col min-w-0">
         <div className="card flex-1 flex flex-col overflow-hidden">
+
           {!activeSession ? (
             <div className="flex-1 flex items-center justify-center">
               <EmptyState
@@ -261,9 +333,13 @@ export default function TutorPage() {
                 message="Ask questions about your uploaded documents or chat with the AI tutor for general help."
                 action={
                   <div className="flex gap-2">
-                    <button onClick={() => handleNewSession()} className="btn-primary">
+                    <button
+                      onClick={() => handleNewSession()}
+                      className="btn-primary"
+                    >
                       <Plus className="h-4 w-4" /> New chat
                     </button>
+
                     {documents.length === 0 && (
                       <Link to="/app/library" className="btn-secondary">
                         <FileText className="h-4 w-4" /> Upload a document
@@ -282,6 +358,7 @@ export default function TutorPage() {
                     {activeSession.title}
                   </h2>
                 </div>
+
                 {/* Document selector */}
                 <div className="relative shrink-0">
                   <button
@@ -290,8 +367,10 @@ export default function TutorPage() {
                   >
                     {activeDoc ? (
                       <>
-                        <FileText className="h-3.5 w-3.5 text-violet-500" />
-                        <span className="max-w-[140px] truncate">{activeDoc.title}</span>
+                        <FileText className="h-3.5 w-3.5 text-[var(--accent)]" />
+                        <span className="max-w-[140px] truncate">
+                          {activeDoc.title}
+                        </span>
                       </>
                     ) : (
                       <>
@@ -299,10 +378,13 @@ export default function TutorPage() {
                         <span>No document</span>
                       </>
                     )}
+
                     <ChevronDown className="h-3.5 w-3.5" />
                   </button>
+
                   {showDocSelect && (
                     <div className="absolute right-0 mt-2 w-64 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 shadow-lg dark:shadow-card-dark py-1.5 z-50">
+
                       <button
                         onClick={() => handleSelectDocument(null)}
                         className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-navy-800"
@@ -310,24 +392,38 @@ export default function TutorPage() {
                         <BookOpen className="h-4 w-4" />
                         No document (general chat)
                       </button>
-                      {documents.length > 0 && <div className="my-1 border-t border-slate-100 dark:border-navy-800" />}
+
+                      {documents.length > 0 && (
+                        <div className="my-1 border-t border-slate-100 dark:border-navy-800" />
+                      )}
+
                       {documents.map((doc) => (
                         <button
                           key={doc.id}
                           onClick={() => handleSelectDocument(doc.id)}
-                          className={`flex w-full items-center gap-2.5 px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-navy-800 transition-colors ${activeSession.document_id === doc.id
-                              ? 'text-violet-600 dark:text-violet-400 font-medium'
+                          className={`flex w-full items-center gap-2.5 px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-navy-800 transition-colors ${
+                            activeSession.document_id === doc.id
+                              ? 'text-[var(--accent)] font-medium'
                               : 'text-slate-600 dark:text-slate-300'
-                            }`}
+                          }`}
                         >
                           <FileText className="h-4 w-4 shrink-0" />
                           <span className="truncate">{doc.title}</span>
-                          {activeSession.document_id === doc.id && <Check className="h-3.5 w-3.5 ml-auto shrink-0" />}
+
+                          {activeSession.document_id === doc.id && (
+                            <Check className="h-3.5 w-3.5 ml-auto shrink-0" />
+                          )}
                         </button>
                       ))}
+
                       <div className="my-1 border-t border-slate-100 dark:border-navy-800" />
-                      <Link to="/app/library" className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-violet-600 dark:text-violet-400 hover:bg-slate-100 dark:hover:bg-navy-800">
-                        <Plus className="h-4 w-4" /> Upload new document
+
+                      <Link
+                        to="/app/library"
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-[var(--accent)] hover:bg-slate-100 dark:hover:bg-navy-800"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Upload new document
                       </Link>
                     </div>
                   )}
@@ -342,10 +438,14 @@ export default function TutorPage() {
                   </div>
                 ) : messages.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center">
-                    <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-100 dark:bg-violet-900/30">
-                      <MessageSquare className="h-7 w-7 text-violet-500 dark:text-violet-300" />
+                    <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-light)] dark:bg-[var(--accent-muted)]">
+                      <MessageSquare className="h-7 w-7 text-[var(--accent)]" />
                     </div>
-                    <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Ask anything</h3>
+
+                    <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+                      Ask anything
+                    </h3>
+
                     <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400 max-w-sm">
                       {activeDoc
                         ? `Ask questions about "${activeDoc.title}" or any study topic.`
@@ -359,12 +459,14 @@ export default function TutorPage() {
                     ))}
                   </AnimatePresence>
                 )}
+
                 {sending && (
                   <div className="flex items-center gap-2 text-sm text-slate-400">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     <span>Tutor is thinking...</span>
                   </div>
                 )}
+
                 <div ref={messagesEndRef} />
               </div>
 
@@ -373,7 +475,11 @@ export default function TutorPage() {
                 <div className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-rose-50 dark:bg-rose-900/20 p-3 text-sm text-rose-700 dark:text-rose-300">
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                   <span className="flex-1">{error}</span>
-                  <button onClick={() => setError('')} className="text-rose-400 hover:text-rose-600">
+
+                  <button
+                    onClick={() => setError('')}
+                    className="text-rose-400 hover:text-rose-600"
+                  >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
@@ -391,13 +497,16 @@ export default function TutorPage() {
                     className="input flex-1 resize-none max-h-32"
                     disabled={sending}
                   />
+
                   <button
                     onClick={handleSend}
                     disabled={!input.trim() || sending}
                     className="btn-primary shrink-0 h-11 w-11 flex items-center justify-center"
                     aria-label="Send message"
                   >
-                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                    {sending
+                      ? <Loader2 className="h-4 w-4 animate-spin" />
+                      : <Send className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
@@ -408,7 +517,6 @@ export default function TutorPage() {
     </div>
   );
 }
-
 
 function MessageBubble({ message }) {
   const isUser = message.role === 'user';
@@ -423,10 +531,11 @@ function MessageBubble({ message }) {
     >
       <div className={`max-w-[95%] min-w-0 ${isUser ? 'order-2' : ''}`}>
         <div
-          className={`rounded-2xl px-4 py-3 text-sm leading-7 ${isUser
-              ? 'bg-violet-600 text-white whitespace-pre-wrap'
+          className={`rounded-2xl px-4 py-3 text-sm leading-7 ${
+            isUser
+              ? 'bg-[var(--accent)] text-[var(--accent-foreground)] whitespace-pre-wrap'
               : 'bg-slate-100 dark:bg-navy-800 text-slate-700 dark:text-slate-200'
-            }`}
+          }`}
         >
           {isUser ? (
             message.content
@@ -440,42 +549,51 @@ function MessageBubble({ message }) {
                       {children}
                     </h1>
                   ),
+
                   h2: ({ children }) => (
                     <h2 className="text-lg font-bold mt-3 mb-2 text-slate-900 dark:text-white">
                       {children}
                     </h2>
                   ),
+
                   h3: ({ children }) => (
                     <h3 className="text-base font-semibold mt-3 mb-1 text-slate-900 dark:text-white">
                       {children}
                     </h3>
                   ),
+
                   p: ({ children }) => (
                     <p className="mb-3 last:mb-0">{children}</p>
                   ),
+
                   strong: ({ children }) => (
                     <strong className="font-bold text-slate-900 dark:text-white">
                       {children}
                     </strong>
                   ),
+
                   ul: ({ children }) => (
                     <ul className="list-disc pl-6 mb-3 space-y-1">
                       {children}
                     </ul>
                   ),
+
                   ol: ({ children }) => (
                     <ol className="list-decimal pl-6 mb-3 space-y-1">
                       {children}
                     </ol>
                   ),
+
                   li: ({ children }) => (
                     <li className="pl-1">{children}</li>
                   ),
+
                   blockquote: ({ children }) => (
-                    <blockquote className="border-l-4 border-violet-400 pl-4 my-3 text-slate-600 dark:text-slate-300">
+                    <blockquote className="border-l-4 border-[var(--accent)] pl-4 my-3 text-slate-600 dark:text-slate-300">
                       {children}
                     </blockquote>
                   ),
+
                   table: ({ children }) => (
                     <div className="overflow-x-auto my-4 rounded-lg border border-slate-200 dark:border-navy-700">
                       <table className="w-full text-sm border-collapse">
@@ -483,38 +601,45 @@ function MessageBubble({ message }) {
                       </table>
                     </div>
                   ),
+
                   thead: ({ children }) => (
-                    <thead className="bg-violet-100 dark:bg-violet-900/30">
+                    <thead className="bg-[var(--accent-light)] dark:bg-[var(--accent-muted)]">
                       {children}
                     </thead>
                   ),
+
                   th: ({ children }) => (
                     <th className="px-3 py-2 text-left font-semibold border-b border-slate-200 dark:border-navy-700">
                       {children}
                     </th>
                   ),
+
                   td: ({ children }) => (
                     <td className="px-3 py-2 border-b border-slate-200 dark:border-navy-700">
                       {children}
                     </td>
                   ),
+
                   code: ({ children, className }) => {
                     const isBlock = Boolean(className);
+
                     return isBlock ? (
                       <code className="block font-mono text-xs leading-6 text-slate-100">
                         {children}
                       </code>
                     ) : (
-                      <code className="rounded bg-violet-100 dark:bg-violet-900/40 px-1.5 py-0.5 text-violet-700 dark:text-violet-300 text-xs font-mono">
+                      <code className="rounded bg-[var(--accent-light)] dark:bg-[var(--accent-muted)] px-1.5 py-0.5 text-[var(--accent)] text-xs font-mono">
                         {children}
                       </code>
                     );
                   },
+
                   pre: ({ children }) => (
                     <pre className="overflow-x-auto rounded-lg bg-slate-900 p-4 my-3 text-slate-100">
                       {children}
                     </pre>
                   ),
+
                   hr: () => (
                     <hr className="my-4 border-slate-300 dark:border-navy-600" />
                   ),
@@ -531,7 +656,7 @@ function MessageBubble({ message }) {
             {citations.map((c, i) => (
               <span
                 key={i}
-                className="inline-flex items-center gap-1 rounded-lg bg-violet-50 dark:bg-violet-900/20 px-2 py-1 text-xs font-medium text-violet-600 dark:text-violet-400"
+                className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-light)] dark:bg-[var(--accent-muted)] px-2 py-1 text-xs font-medium text-[var(--accent)]"
               >
                 <FileText className="h-3 w-3" />
                 Page {c.page}
@@ -543,4 +668,3 @@ function MessageBubble({ message }) {
     </motion.div>
   );
 }
-

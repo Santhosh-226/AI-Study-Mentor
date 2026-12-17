@@ -1,8 +1,13 @@
+
 import { useState, useEffect } from 'react';
-import { Palette, Moon, Sun, Monitor, Loader2, Check, RotateCcw } from 'lucide-react';
+import { Palette, Moon, Sun, Loader2, Check, RotateCcw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
-import { useTheme, ACCENT_PRESETS, DEFAULT_ACCENT_COLOR } from '@/hooks/useTheme';
+import {
+  useTheme,
+  ACCENT_PRESETS,
+  DEFAULT_ACCENT_COLOR,
+} from '@/hooks/useTheme';
 import { useToast } from '@/components/ui/Toast';
 import ErrorBanner from '@/components/ui/ErrorBanner';
 
@@ -19,67 +24,45 @@ const THEME_OPTIONS = [
     description: 'Easy on the eyes',
     Icon: Moon,
   },
-  {
-    value: 'system',
-    label: 'System',
-    description: 'Follows OS preference',
-    Icon: Monitor,
-  },
 ];
 
 export default function AppearanceSection() {
   const { user, profile, refreshProfile } = useAuth();
-  const { theme, setTheme, accentColor, setAccentColor, resetAccentColor } = useTheme();
+  const {
+    theme,
+    setTheme,
+    accentColor,
+    setAccentColor,
+    resetAccentColor,
+  } = useTheme();
   const { toast } = useToast();
 
-  // Resolve the effective DB theme.
-  // 'system' is a UI-only concept; DB only stores 'light' or 'dark'.
-  // We show 'system' selected when no explicit DB preference is set.
-  const resolveUiSelection = () => {
-    const dbPref = profile?.theme_preference;
-    if (dbPref === 'light' || dbPref === 'dark') return dbPref;
-    return 'system';
-  };
-
-  const [selected, setSelected] = useState(resolveUiSelection);
+  const [selected, setSelected] = useState(
+    profile?.theme_preference === 'dark' ? 'dark' : 'light'
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  // Bug 2 fix: sync selected card when profile finishes loading from DB.
-  // useState initialises before auth restore completes, so profile is null
-  // on first render and resolveUiSelection() returns 'system' as a fallback.
-  // This effect corrects the selection once the real preference arrives.
   useEffect(() => {
-    const pref = profile?.theme_preference;
-    if (pref === 'light' || pref === 'dark') setSelected(pref);
-    else setSelected('system');
+    setSelected(
+      profile?.theme_preference === 'dark' ? 'dark' : 'light'
+    );
   }, [profile?.theme_preference]);
 
-  const handleSelect = async (value) => {
-    if (value === selected) return;
-    setError('');
-    setSelected(value);
-
-    // Apply immediately in the browser
-    if (value === 'system') {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      setTheme(prefersDark ? 'dark' : 'light');
-    } else {
-      setTheme(value);
+  const saveProfileField = async (field, value) => {
+    if (!user?.id) {
+      setError('Please sign in to save appearance preferences.');
+      return false;
     }
 
-    // Persist to DB (store 'dark' as fallback when 'system' is chosen)
-    const dbValue = value === 'system'
-      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-      : value;
-
-    if (!user?.id) return;
     setSaving(true);
+    setError('');
+
     try {
       const { error: updateError } = await supabase
         .from('profiles')
         .update({
-          theme_preference: dbValue,
+          [field]: value,
           updated_at: new Date().toISOString(),
         })
         .eq('id', user.id);
@@ -87,18 +70,47 @@ export default function AppearanceSection() {
       if (updateError) throw updateError;
 
       await refreshProfile();
-      // Notify other components of the new theme preference
-      try {
-        window.dispatchEvent(new CustomEvent('asm-theme-change', { detail: dbValue }));
-      } catch {}
       toast({ title: 'Appearance saved', tone: 'success' });
+      return true;
     } catch (err) {
       setError(err?.message || 'Failed to save appearance preference.');
-      // Revert UI selection on failure
-      setSelected(resolveUiSelection());
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSelect = async (value) => {
+    if (value === selected || saving) return;
+
+    const previous = selected;
+
+    setSelected(value);
+    setTheme(value);
+
+    const saved = await saveProfileField('theme_preference', value);
+
+    if (!saved) {
+      setSelected(previous);
+      setTheme(previous);
+    }
+  };
+
+  const handleAccentChange = async (value) => {
+    if (saving) return;
+
+    const previous = accentColor;
+    setAccentColor(value);
+
+    const saved = await saveProfileField('accent_color', value);
+
+    if (!saved) {
+      setAccentColor(previous);
+    }
+  };
+
+  const handleResetAccent = async () => {
+    await handleAccentChange(DEFAULT_ACCENT_COLOR);
   };
 
   return (
@@ -112,14 +124,19 @@ export default function AppearanceSection() {
           Appearance
         </h2>
         <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-          Choose your preferred color theme. Your selection is saved to your account and
-          applied on every device.
+          Choose your preferred theme and accent colour. Your preferences
+          are saved to your account and applied on every device.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Theme selection">
+      <div
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+        role="radiogroup"
+        aria-label="Theme selection"
+      >
         {THEME_OPTIONS.map(({ value, label, description, Icon }) => {
           const active = selected === value;
+
           return (
             <button
               key={value}
@@ -143,6 +160,7 @@ export default function AppearanceSection() {
               >
                 <Icon className="h-4 w-4" />
               </div>
+
               <div>
                 <p
                   className={`text-sm font-semibold ${
@@ -153,12 +171,26 @@ export default function AppearanceSection() {
                 >
                   {label}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-[#A8B4C7]">{description}</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-[#A8B4C7]">
+                  {description}
+                </p>
               </div>
+
               {active && (
                 <span className="absolute top-3 right-3 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent)]">
-                  <svg className="h-2.5 w-2.5 text-white" viewBox="0 0 10 10" fill="currentColor">
-                    <path d="M8.5 2.5L4 7 1.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                  <svg
+                    className="h-2.5 w-2.5 text-white"
+                    viewBox="0 0 10 10"
+                    fill="currentColor"
+                  >
+                    <path
+                      d="M8.5 2.5L4 7 1.5 4.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      fill="none"
+                    />
                   </svg>
                 </span>
               )}
@@ -174,28 +206,34 @@ export default function AppearanceSection() {
         </p>
       )}
 
-      {error && <div className="mt-3"><ErrorBanner message={error} /></div>}
+      {error && (
+        <div className="mt-3">
+          <ErrorBanner message={error} />
+        </div>
+      )}
 
       <p className="mt-4 text-xs text-slate-400 dark:text-slate-500">
-        Current applied theme: <span className="font-medium">{theme}</span>
+        Current applied theme:{' '}
+        <span className="font-medium">{theme}</span>
       </p>
 
-      {/* Accent Colour */}
       <div className="mt-6 border-t border-slate-200 pt-6 dark:border-[#334155]">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
               Accent Colour
             </h3>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-[#A8B4C7]">
-              Customize buttons, active navigation, links, and focus highlights across the app.
+              Customize buttons, active navigation, links, and focus highlights.
             </p>
           </div>
+
           {accentColor.toUpperCase() !== DEFAULT_ACCENT_COLOR && (
             <button
               type="button"
-              onClick={resetAccentColor}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-[#334155] dark:bg-[#26354B] dark:text-[#A8B4C7] dark:hover:text-[#F8FAFC] transition-colors"
+              disabled={saving}
+              onClick={handleResetAccent}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60 dark:border-[#334155] dark:bg-[#26354B] dark:text-[#A8B4C7] dark:hover:text-[#F8FAFC] transition-colors"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset to default
@@ -203,17 +241,24 @@ export default function AppearanceSection() {
           )}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5" role="radiogroup" aria-label="Accent colour presets">
+        <div
+          className="grid grid-cols-2 sm:grid-cols-3 gap-2.5"
+          role="radiogroup"
+          aria-label="Accent colour presets"
+        >
           {ACCENT_PRESETS.map((preset) => {
-            const isSelected = accentColor.toUpperCase() === preset.hex.toUpperCase();
+            const isSelected =
+              accentColor.toUpperCase() === preset.hex.toUpperCase();
+
             return (
               <button
                 key={preset.hex}
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
-                onClick={() => setAccentColor(preset.hex)}
-                className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                disabled={saving}
+                onClick={() => handleAccentChange(preset.hex)}
+                className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   isSelected
                     ? 'border-accent bg-accent/10 text-slate-900 dark:text-[#F8FAFC]'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-[#334155] dark:bg-[#172338] dark:text-[#A8B4C7] dark:hover:bg-[#26354B] dark:hover:text-[#F8FAFC]'
@@ -223,7 +268,9 @@ export default function AppearanceSection() {
                   className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-black/10 shadow-sm"
                   style={{ backgroundColor: preset.hex }}
                 >
-                  {isSelected && <Check className="h-3 w-3 text-white" strokeWidth={3} />}
+                  {isSelected && (
+                    <Check className="h-3 w-3 text-white" strokeWidth={3} />
+                  )}
                 </span>
                 <span className="truncate">{preset.name}</span>
               </button>
@@ -231,24 +278,31 @@ export default function AppearanceSection() {
           })}
         </div>
 
-        {/* Custom colour picker & current selection */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-[#334155] dark:bg-[#172338]">
           <div className="flex items-center gap-3">
             <label
               htmlFor="custom-accent-picker"
-              className="text-xs font-medium text-slate-700 dark:text-[#CBD5E1] cursor-pointer"
+              className="cursor-pointer text-xs font-medium text-slate-700 dark:text-[#CBD5E1]"
             >
               Custom colour
             </label>
+
             <input
               id="custom-accent-picker"
               type="color"
               value={accentColor}
+              disabled={saving}
               onChange={(e) => setAccentColor(e.target.value)}
+              onBlur={(e) => {
+                if (e.target.value !== profile?.accent_color) {
+                  handleAccentChange(e.target.value);
+                }
+              }}
               aria-label="Choose custom accent colour"
-              className="h-8 w-10 cursor-pointer rounded-lg border border-slate-300 bg-transparent p-0.5 dark:border-[#334155]"
+              className="h-8 w-10 cursor-pointer rounded-lg border border-slate-300 bg-transparent p-0.5 disabled:opacity-60 dark:border-[#334155]"
             />
           </div>
+
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-[#A8B4C7]">
             <span>Selected:</span>
             <span
@@ -264,4 +318,3 @@ export default function AppearanceSection() {
     </section>
   );
 }
-

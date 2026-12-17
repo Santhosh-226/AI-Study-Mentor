@@ -124,8 +124,8 @@ export default function LibraryPage() {
         onClick={() => !uploading && fileInputRef.current?.click()}
         className={`relative rounded-2xl border-2 border-dashed p-8 text-center cursor-pointer transition-colors ${
           dragActive
-            ? 'border-violet-500 bg-violet-50 dark:bg-violet-900/20'
-            : 'border-slate-300 dark:border-navy-700 hover:border-violet-400 dark:hover:border-violet-600'
+            ? 'border-[var(--accent)] bg-[var(--accent-light)] dark:bg-[var(--accent-muted)]'
+           : 'border-slate-300 dark:border-navy-700 hover:border-[var(--accent)]'
         }`}
       >
         <input
@@ -137,13 +137,13 @@ export default function LibraryPage() {
         />
         {uploading ? (
           <div className="flex flex-col items-center gap-3 py-4">
-            <Loader2 className="h-8 w-8 animate-spin text-violet-500" />
+            <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
             <p className="text-sm font-medium text-slate-600 dark:text-slate-300">{uploadProgress}</p>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-2 py-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-100 dark:bg-violet-900/30">
-              <UploadCloud className="h-7 w-7 text-violet-500 dark:text-violet-300" />
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-light)] dark:bg-[var(--accent-muted)]">
+              <UploadCloud className="h-7 w-7 text-[var(--accent)]" />
             </div>
             <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Drop a PDF here or click to browse</p>
             <p className="text-xs text-slate-400">PDF only, up to 20 MB</p>
@@ -179,8 +179,8 @@ export default function LibraryPage() {
                 className="card overflow-hidden"
               >
                 <div className="flex items-start gap-4 p-5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-violet-100 dark:bg-violet-900/30">
-                    <FileText className="h-6 w-6 text-violet-600 dark:text-violet-400" />
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-light)] dark:bg-[var(--accent-muted)]">
+                    <FileText className="h-6 w-6 text-[var(--accent)]" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -245,7 +245,7 @@ export default function LibraryPage() {
                         <ul className="space-y-1.5">
                           {doc.key_points.map((point, idx) => (
                             <li key={idx} className="flex items-start gap-2 text-sm text-slate-600 dark:text-slate-400">
-                              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-violet-500" />
+                              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
                               <span>{point}</span>
                             </li>
                           ))}
@@ -266,7 +266,7 @@ export default function LibraryPage() {
 function StatusBadge({ status }) {
   const config = {
     pending: { tone: 'default', icon: Clock, label: 'Pending' },
-    processing: { tone: 'violet', icon: Loader2, label: 'Processing' },
+    processing: { tone: 'default', icon: Loader2, label: 'Processing' },
     ready: { tone: 'success', icon: CheckCircle2, label: 'Ready' },
     failed: { tone: 'error', icon: AlertCircle, label: 'Failed' },
   };

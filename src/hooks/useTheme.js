@@ -1,7 +1,7 @@
-import { useEffect, useState, useCallback } from 'react';
 
-const STORAGE_KEY = 'asm-theme';
-const ACCENT_STORAGE_KEY = 'asm-accent-color';
+import { useSyncExternalStore } from 'react';
+
+export const DEFAULT_THEME = 'light';
 export const DEFAULT_ACCENT_COLOR = '#5365E8';
 
 export const ACCENT_PRESETS = [
@@ -17,8 +17,10 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 function normalizeHex(hex) {
   if (typeof hex !== 'string') return DEFAULT_ACCENT_COLOR;
-  const trimmed = hex.trim();
-  return HEX_COLOR_RE.test(trimmed) ? trimmed.toUpperCase() : DEFAULT_ACCENT_COLOR;
+  const value = hex.trim();
+  return HEX_COLOR_RE.test(value)
+    ? value.toUpperCase()
+    : DEFAULT_ACCENT_COLOR;
 }
 
 function hexToRgb(hex) {
@@ -32,125 +34,121 @@ function hexToRgb(hex) {
 
 function adjustHex(hex, delta) {
   const { r, g, b } = hexToRgb(hex);
-  const clamp = (v) => Math.max(0, Math.min(255, v));
-  const toHex = (v) => clamp(v).toString(16).padStart(2, '0');
+  const clamp = (value) => Math.max(0, Math.min(255, value));
+  const toHex = (value) => clamp(value).toString(16).padStart(2, '0');
+
   return `#${toHex(r + delta)}${toHex(g + delta)}${toHex(b + delta)}`.toUpperCase();
 }
 
 function getContrastForeground(hex) {
   const { r, g, b } = hexToRgb(hex);
-  const toLinear = (c) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+
+  const toLinear = (value) => {
+    const s = value / 255;
+    return s <= 0.03928
+      ? s / 12.92
+      : ((s + 0.055) / 1.055) ** 2.4;
   };
-  const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+
+  const luminance =
+    0.2126 * toLinear(r) +
+    0.7152 * toLinear(g) +
+    0.0722 * toLinear(b);
+
   return luminance > 0.58 ? '#0F172A' : '#FFFFFF';
 }
 
-export function getStoredAccentColor() {
-  if (typeof window === 'undefined') return DEFAULT_ACCENT_COLOR;
-  try {
-    const saved = localStorage.getItem(ACCENT_STORAGE_KEY);
-    return saved && HEX_COLOR_RE.test(saved) ? saved.toUpperCase() : DEFAULT_ACCENT_COLOR;
-  } catch {
-    return DEFAULT_ACCENT_COLOR;
-  }
+function applyTheme(theme) {
+  if (typeof document === 'undefined') return;
+
+  document.documentElement.classList.toggle('dark', theme === 'dark');
 }
 
 export function applyAccentColor(hex) {
   if (typeof document === 'undefined') return;
+
   const normalized = normalizeHex(hex);
   const { r, g, b } = hexToRgb(normalized);
   const root = document.documentElement;
+
   root.style.setProperty('--accent', normalized);
   root.style.setProperty('--accent-rgb', `${r} ${g} ${b}`);
   root.style.setProperty('--accent-hover', adjustHex(normalized, 18));
   root.style.setProperty('--accent-active', adjustHex(normalized, -20));
   root.style.setProperty('--accent-foreground', getContrastForeground(normalized));
+  root.style.setProperty('--accent-light', `rgba(${r}, ${g}, ${b}, 0.12)`);
+  root.style.setProperty('--accent-muted', `rgba(${r}, ${g}, ${b}, 0.22)`);
 }
 
-// Apply stored accent immediately on module load to prevent flash of default color
-applyAccentColor(getStoredAccentColor());
+// One shared state for all components.
+let appearance = {
+  theme: DEFAULT_THEME,
+  accentColor: DEFAULT_ACCENT_COLOR,
+};
 
-/**
- * Persistent light/dark theme and dynamic accent color hook.
- * Reads saved preferences on mount and applies them to <html>.
- */
+const listeners = new Set();
+
+function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function getSnapshot() {
+  return appearance;
+}
+
+function notify() {
+  listeners.forEach((listener) => listener());
+}
+
+export function setGlobalAppearance(theme, accentColor) {
+  appearance = {
+    theme: theme === 'dark' ? 'dark' : 'light',
+    accentColor: normalizeHex(accentColor),
+  };
+
+  applyTheme(appearance.theme);
+  applyAccentColor(appearance.accentColor);
+  notify();
+}
+
+function updateAppearance(updates) {
+  appearance = { ...appearance, ...updates };
+
+  applyTheme(appearance.theme);
+  applyAccentColor(appearance.accentColor);
+  notify();
+}
+
 export function useTheme() {
-  const [theme, setThemeState] = useState(() => {
-    if (typeof window === 'undefined') return 'dark';
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'light' || saved === 'dark') return saved;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  });
-
-  const [accentColor, setAccentColorState] = useState(getStoredAccentColor);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') root.classList.add('dark');
-    else root.classList.remove('dark');
-    localStorage.setItem(STORAGE_KEY, theme);
-  }, [theme]);
-
-  useEffect(() => {
-    applyAccentColor(accentColor);
-    try {
-      localStorage.setItem(ACCENT_STORAGE_KEY, accentColor);
-    } catch {}
-  }, [accentColor]);
-
-  // Listen for same-tab theme sync from useAuth
-  useEffect(() => {
-    const handler = (e) => {
-      const incoming = e.detail;
-      if (incoming === 'light' || incoming === 'dark') {
-        setThemeState(incoming);
-      }
-    };
-    window.addEventListener('asm-theme-change', handler);
-    return () => window.removeEventListener('asm-theme-change', handler);
-  }, []);
-
-  // Listen for same-tab accent color updates
-  useEffect(() => {
-    const handler = (e) => {
-      if (typeof e.detail === 'string' && HEX_COLOR_RE.test(e.detail)) {
-        setAccentColorState(e.detail.toUpperCase());
-      }
-    };
-    window.addEventListener('asm-accent-change', handler);
-    return () => window.removeEventListener('asm-accent-change', handler);
-  }, []);
-
-  const setTheme = useCallback((next) => {
-    setThemeState(next);
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  }, []);
-
-  const setAccentColor = useCallback((nextHex) => {
-    const normalized = normalizeHex(nextHex);
-    applyAccentColor(normalized);
-    setAccentColorState(normalized);
-    try {
-      localStorage.setItem(ACCENT_STORAGE_KEY, normalized);
-      window.dispatchEvent(new CustomEvent('asm-accent-change', { detail: normalized }));
-    } catch {}
-  }, []);
-
-  const resetAccentColor = useCallback(() => {
-    setAccentColor(DEFAULT_ACCENT_COLOR);
-  }, [setAccentColor]);
+  const current = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getSnapshot
+  );
 
   return {
-    theme,
-    setTheme,
-    toggleTheme,
-    accentColor,
-    setAccentColor,
-    resetAccentColor,
+    theme: current.theme,
+    accentColor: current.accentColor,
+
+    setTheme: (value) => {
+      if (value === 'light' || value === 'dark') {
+        updateAppearance({ theme: value });
+      }
+    },
+
+    toggleTheme: () => {
+      updateAppearance({
+        theme: appearance.theme === 'dark' ? 'light' : 'dark',
+      });
+    },
+
+    setAccentColor: (value) => {
+      updateAppearance({ accentColor: normalizeHex(value) });
+    },
+
+    resetAccentColor: () => {
+      updateAppearance({ accentColor: DEFAULT_ACCENT_COLOR });
+    },
   };
 }
